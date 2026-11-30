@@ -30,9 +30,7 @@ export const getChatroomInformations = async (req, res) => {
       return res.status(400).json({ message: "Provide a valid chatroom name" });
     }
 
-    const existingChatroom = await Chatroom.findOne({
-      name: { $regex: chatroomName, $options: "i" },
-    });
+    const existingChatroom = await chatroomRepository.findByName(chatroomName);
 
     if (!existingChatroom) {
       return res
