@@ -41,8 +41,19 @@ const mongoFindByUserId = async (userId) => {
   return chatrooms;
 };
 
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const mongoFindByName = async (name) => {
+  const chatroom = await Chatroom.findOne({
+    name: { $regex: `^${escapeRegex(name)}$`, $options: "i" },
+  });
+
+  return chatroom ? toChatroom(chatroom) : null;
+};
+
 const mongoRepository = {
   findByUserId: mongoFindByUserId,
+  findByName: mongoFindByName,
   close: async () => {},
 };
 
@@ -86,8 +97,45 @@ const mysqlFindByUserId = async (userId) => {
   });
 };
 
+const mysqlFindByName = async (name) => {
+  const [chatroomRows] = await getMysqlPool().execute(
+    "SELECT c.id, c.name, c.is_public, c.creator_id, c.owner_id, c.image, c.created_at, c.updated_at FROM chatrooms c WHERE c.name = ?",
+    [name]
+  );
+
+  if (chatroomRows.length === 0) {
+    return null;
+  }
+
+  const row = chatroomRows[0];
+
+  const [memberRows] = await getMysqlPool().execute(
+    "SELECT p.user_id, p.is_admin, u.username FROM participations p JOIN users u ON u.id = p.user_id WHERE p.chatroom_id = ?",
+    [row.id]
+  );
+
+  return {
+    _id: row.id,
+    name: row.name,
+    isPublic: Boolean(row.is_public),
+    creator: row.creator_id,
+    owner: row.owner_id,
+    image: row.image,
+    creationDate: row.created_at,
+    updateDate: row.updated_at,
+    partecipants: memberRows.map((member) => ({
+      id: member.user_id,
+      username: member.username,
+    })),
+    admins: memberRows
+      .filter((member) => member.is_admin)
+      .map((member) => ({ id: member.user_id, username: member.username })),
+  };
+};
+
 const mysqlRepository = {
   findByUserId: mysqlFindByUserId,
+  findByName: mysqlFindByName,
   close: closeMysqlPool,
 };
 
