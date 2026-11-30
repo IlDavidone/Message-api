@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Chatroom = require("../config/database/chatrooms");
 const User = require("../config/database/users");
 const { getMysqlPool, closeMysqlPool } = require("./mysqlPool");
@@ -51,9 +52,40 @@ const mongoFindByName = async (name) => {
   return chatroom ? toChatroom(chatroom) : null;
 };
 
+const mongoFindMembership = async (chatroomId, userId) => {
+  if (!mongoose.isValidObjectId(chatroomId)) {
+    return null;
+  }
+
+  const chatroom = await Chatroom.findById(chatroomId);
+
+  if (!chatroom) {
+    return null;
+  }
+
+  return {
+    participant: chatroom.partecipants.some((partecipant) => String(partecipant.id) === String(userId)),
+    admin: chatroom.admins.some((admin) => String(admin.id) === String(userId)),
+  };
+};
+
+const mongoIsParticipant = async (chatroomId, userId) => {
+  const membership = await mongoFindMembership(chatroomId, userId);
+
+  return membership ? membership.participant : null;
+};
+
+const mongoIsAdmin = async (chatroomId, userId) => {
+  const membership = await mongoFindMembership(chatroomId, userId);
+
+  return membership ? membership.admin : null;
+};
+
 const mongoRepository = {
   findByUserId: mongoFindByUserId,
   findByName: mongoFindByName,
+  isParticipant: mongoIsParticipant,
+  isAdmin: mongoIsAdmin,
   close: async () => {},
 };
 
@@ -133,9 +165,54 @@ const mysqlFindByName = async (name) => {
   };
 };
 
+const toMysqlId = (id) => {
+  if (typeof id === "number" && Number.isInteger(id) && id > 0) {
+    return id;
+  }
+
+  if (typeof id === "string" && /^\d+$/.test(id)) {
+    return Number(id);
+  }
+
+  return null;
+};
+
+const mysqlFindMembership = async (chatroomId, userId) => {
+  const mysqlChatroomId = toMysqlId(chatroomId);
+
+  if (mysqlChatroomId === null) {
+    return null;
+  }
+
+  const [rows] = await getMysqlPool().execute(
+    "SELECT c.id, p.user_id, p.is_admin FROM chatrooms c LEFT JOIN participations p ON p.chatroom_id = c.id AND p.user_id = ? WHERE c.id = ?",
+    [userId, mysqlChatroomId]
+  );
+
+  if (rows.length === 0) {
+    return null;
+  }
+
+  return { participant: rows[0].user_id !== null, admin: Boolean(rows[0].is_admin) };
+};
+
+const mysqlIsParticipant = async (chatroomId, userId) => {
+  const membership = await mysqlFindMembership(chatroomId, userId);
+
+  return membership ? membership.participant : null;
+};
+
+const mysqlIsAdmin = async (chatroomId, userId) => {
+  const membership = await mysqlFindMembership(chatroomId, userId);
+
+  return membership ? membership.admin : null;
+};
+
 const mysqlRepository = {
   findByUserId: mysqlFindByUserId,
   findByName: mysqlFindByName,
+  isParticipant: mysqlIsParticipant,
+  isAdmin: mysqlIsAdmin,
   close: closeMysqlPool,
 };
 
