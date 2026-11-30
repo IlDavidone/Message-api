@@ -41,7 +41,7 @@ async function registerUsers(count) {
     return { users, usersCookies };
 }
 
-test("Rinominare una chatroom con il suo stesso nome restituisce 409", async () => {
+test("Rinominare una chatroom con il suo stesso nome non è un conflitto: restituisce 200 e applica le altre modifiche", async () => {
     const { user: owner, cookie: ownerCookie } = await registerUser();
 
     const createChatroomResponse = await fetch(`${BASE_URL}/chatroom/create/${owner.username}`, {
@@ -66,10 +66,12 @@ test("Rinominare una chatroom con il suo stesso nome restituisce 409", async () 
             Cookie: ownerCookie,
             "Content-Type": "application/json",
         },
-        body: JSON.stringify({ name: owner.username }),
+        body: JSON.stringify({ name: owner.username, isPublic: true }),
     });
 
     const renameBody = await renameResponse.json();
     console.log(renameResponse.status, renameBody);
-    assert.strictEqual(renameResponse.status, 409);
+    assert.strictEqual(renameResponse.status, 200);
+    assert.strictEqual(renameBody.name, owner.username);
+    assert.strictEqual(renameBody.isPublic, true);
 });
