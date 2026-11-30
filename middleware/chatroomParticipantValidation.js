@@ -1,4 +1,4 @@
-const Chatroom = require("../config/database/chatrooms");
+const chatroomRepository = require("../repositories/chatroomRepository");
 
 const chatroomParticipantValidation = async (req, res, next) => {
   try {
@@ -8,21 +8,15 @@ const chatroomParticipantValidation = async (req, res, next) => {
       return res.status(400).json({ message: "Invalid chatroom id provided" });
     }
 
-    const existingChatroom = await Chatroom.findById(chatroomId);
+    const isParticipant = await chatroomRepository.isParticipant(chatroomId, req.user._id);
 
-    if (!existingChatroom) {
+    if (isParticipant === null) {
       return res
         .status(404)
         .json({ message: "No chatroom found with provided id" });
     }
 
-    const partecipantsArray = existingChatroom.partecipants;
-
-    const checkIfUserIsPartecipant = partecipantsArray.find(
-      (partecipant) => partecipant.id == req.user._id
-    );
-
-    if (!checkIfUserIsPartecipant) {
+    if (!isParticipant) {
       return res.status(403).json({
         message:
           "You are not authorized to perform this operation - Not a partecipant",
