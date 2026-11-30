@@ -224,6 +224,7 @@ export const updateChatroom = async (req, res) => {
     }
 
     let checkIfNameExists = await Chatroom.findOne({
+      _id: { $ne: chatroomProperties._id },
       name: { $regex: `^${name}$`, $options: "i" },
     });
 
