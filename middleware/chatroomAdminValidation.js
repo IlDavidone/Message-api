@@ -1,6 +1,6 @@
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);
-const Chatroom = require("../config/database/chatrooms");
+const chatroomRepository = require("../repositories/chatroomRepository");
 
 export const chatroomAdminValidation = async (req, res, next) => {
   try {
@@ -12,21 +12,19 @@ export const chatroomAdminValidation = async (req, res, next) => {
       return res.status(400).json({ message: "Invalid chatroom id provided" });
     }
 
-    let existingChatroom = await Chatroom.findById(chatroomId);
+    if (!chatroomRepository.isValidId(chatroomId)) {
+      return res.status(400).json({ message: "Invalid chatroom id provided" });
+    }
 
-    if (!existingChatroom) {
+    const isAdmin = await chatroomRepository.isAdmin(chatroomId, req.user._id);
+
+    if (isAdmin === null) {
       return res
         .status(404)
         .json({ message: "No chatroom found with provided id" });
     }
 
-    const adminsArray = existingChatroom.admins;
-
-    const checkIfUserIsAdmin = adminsArray.find(
-      (admin) => admin.id == req.user._id
-    );
-
-    if (!checkIfUserIsAdmin) {
+    if (!isAdmin) {
       return res.status(403).json({
         message:
           "You are not authorized to begin this operation - Not a chatroom admin",
