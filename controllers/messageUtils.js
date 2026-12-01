@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const Message = require("../config/database/messages");
 const Chatroom = require("../config/database/chatrooms");
 const Channel = require("../config/database/channels");
+const chatroomRepository = require("../repositories/chatroomRepository");
 const cloudinary = require("../config/images/cloudinary");
 const { isValidUploadSource } = require("./uploadValidation");
 
@@ -210,12 +211,8 @@ export const removeMessage = async (req, res) => {
     if (existingMessage.sender != req.user._id) {
       const existingChannel = await Channel.findById(existingMessage.recipient);
 
-      const existingChatroom = existingChannel
-        ? await Chatroom.findById(existingChannel.chatroomId)
-        : null;
-
-      const isChatroomAdmin = existingChatroom
-        ? existingChatroom.admins.some((admin) => admin.id == req.user._id)
+      const isChatroomAdmin = existingChannel
+        ? await chatroomRepository.isAdmin(existingChannel.chatroomId, req.user._id)
         : false;
 
       if (!isChatroomAdmin) {
