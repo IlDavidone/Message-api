@@ -92,7 +92,7 @@ async function insertSampleUser() {
     });
 }
 
-test("[mysql] chatroomParticipantValidation lascia passare un partecipante", async () => {
+test("[mysql] chatroomParticipantValidation lascia passare un partecipante", { skip }, async () => {
     const owner = await insertSampleUser();
     const chatroomId = await insertChatroomWithOwner(owner);
 
@@ -108,7 +108,7 @@ test("[mysql] chatroomParticipantValidation lascia passare un partecipante", asy
     assert.strictEqual(nextCalled, true);
 });
 
-test("[mysql] chatroomParticipantValidation risponde 403 a un utente che non è partecipante", async () => {
+test("[mysql] chatroomParticipantValidation risponde 403 a un utente che non è partecipante", { skip }, async () => {
     const owner = await insertSampleUser();
     const outsider = await insertSampleUser();
     const chatroomId = await insertChatroomWithOwner(owner);

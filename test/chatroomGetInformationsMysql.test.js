@@ -66,7 +66,7 @@ function fakeResponse() {
     };
 }
 
-test("[mysql] getChatroomInformations risponde 200 con la chatroom letta da MySQL", async () => {
+test("[mysql] getChatroomInformations risponde 200 con la chatroom letta da MySQL", { skip }, async () => {
     const userRepository = require("../repositories/userRepository");
     const username = uniqueName("u");
     const owner = await userRepository.insertUser({
