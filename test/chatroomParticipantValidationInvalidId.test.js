@@ -41,10 +41,23 @@ async function registerUsers(count) {
     return { users, usersCookies };
 }
 
-test("Leggere i messaggi di una chatroom con un id che non è valido restituisce 404", async () => {
+test("Leggere i messaggi di una chatroom con un id che non è valido restituisce 400", async () => {
     const { cookie } = await registerUser();
 
     const fetchResponse = await fetch(`${BASE_URL}/message/fetch/abc/generale`, {
+        method: "GET",
+        headers: { Cookie: cookie },
+    });
+
+    const fetchBody = await fetchResponse.json();
+    console.log(fetchResponse.status, fetchBody);
+    assert.strictEqual(fetchResponse.status, 400);
+});
+
+test("Leggere i messaggi di una chatroom che non esiste restituisce 404", async () => {
+    const { cookie } = await registerUser();
+
+    const fetchResponse = await fetch(`${BASE_URL}/message/fetch/64b64b64b64b64b64b64b64b/generale`, {
         method: "GET",
         headers: { Cookie: cookie },
     });

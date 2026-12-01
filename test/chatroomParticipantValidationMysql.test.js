@@ -124,3 +124,33 @@ test("[mysql] chatroomParticipantValidation risponde 403 a un utente che non è 
     assert.strictEqual(res.statusCode, 403);
     assert.strictEqual(nextCalled, false);
 });
+
+test("[mysql] chatroomParticipantValidation risponde 400 a un id di chatroom che non è valido", { skip }, async () => {
+    const user = await insertSampleUser();
+
+    const { chatroomParticipantValidation } = require("../middleware/chatroomParticipantValidation");
+    const res = fakeResponse();
+    let nextCalled = false;
+    await chatroomParticipantValidation({ params: { id: "abc" }, user: { _id: user._id } }, res, () => {
+        nextCalled = true;
+    });
+    console.log(res.statusCode, res.body, nextCalled);
+
+    assert.strictEqual(res.statusCode, 400);
+    assert.strictEqual(nextCalled, false);
+});
+
+test("[mysql] chatroomParticipantValidation risponde 404 a una chatroom che non esiste", { skip }, async () => {
+    const user = await insertSampleUser();
+
+    const { chatroomParticipantValidation } = require("../middleware/chatroomParticipantValidation");
+    const res = fakeResponse();
+    let nextCalled = false;
+    await chatroomParticipantValidation({ params: { id: 2147483647 }, user: { _id: user._id } }, res, () => {
+        nextCalled = true;
+    });
+    console.log(res.statusCode, res.body, nextCalled);
+
+    assert.strictEqual(res.statusCode, 404);
+    assert.strictEqual(nextCalled, false);
+});
