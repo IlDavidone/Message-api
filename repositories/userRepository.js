@@ -5,6 +5,14 @@ const findByEmail = async (email) => {
   return await User.findOne({ email: email });
 };
 
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const findByUsername = async (username) => {
+  return await User.findOne({
+    username: { $regex: `^${escapeRegex(username)}$`, $options: "i" },
+  });
+};
+
 const findById = async (id) => {
   if (!mongoose.isValidObjectId(id)) {
     return null;
@@ -37,6 +45,7 @@ const insertUser = async ({ username, email, passwordSalt, passwordHash }) => {
 const mongoRepository = {
   findByEmail,
   findById,
+  findByUsername,
   existsByUsername,
   insertUser,
   close: async () => {},
@@ -64,6 +73,15 @@ const mysqlFindByEmail = async (email) => {
   const [rows] = await getMysqlPool().execute(
     "SELECT id, username, email, password_salt, password_hash, is_admin, is_verified, created_at FROM users WHERE email = ?",
     [email]
+  );
+
+  return rows.length === 0 ? null : toUser(rows[0]);
+};
+
+const mysqlFindByUsername = async (username) => {
+  const [rows] = await getMysqlPool().execute(
+    "SELECT id, username, email, password_salt, password_hash, is_admin, is_verified, created_at FROM users WHERE username = ?",
+    [username]
   );
 
   return rows.length === 0 ? null : toUser(rows[0]);
@@ -144,6 +162,7 @@ const mysqlClose = async () => {
 const mysqlRepository = {
   findByEmail: mysqlFindByEmail,
   findById: mysqlFindById,
+  findByUsername: mysqlFindByUsername,
   existsByUsername: mysqlExistsByUsername,
   insertUser: mysqlInsertUser,
   close: mysqlClose,
