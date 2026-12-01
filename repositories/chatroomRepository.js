@@ -81,12 +81,40 @@ const mongoIsAdmin = async (chatroomId, userId) => {
   return membership ? membership.admin : null;
 };
 
+const mongoAddAdmin = async (chatroomId, user) => {
+  if (!mongoose.isValidObjectId(chatroomId)) {
+    return false;
+  }
+
+  const result = await Chatroom.updateOne(
+    { _id: chatroomId, "partecipants.id": String(user._id) },
+    { $push: { admins: { id: String(user._id), username: user.username } } }
+  );
+
+  return result.matchedCount === 1;
+};
+
+const mongoRemoveAdmin = async (chatroomId, userId) => {
+  if (!mongoose.isValidObjectId(chatroomId)) {
+    return false;
+  }
+
+  const result = await Chatroom.updateOne(
+    { _id: chatroomId, "partecipants.id": String(userId) },
+    { $pull: { admins: { id: String(userId) } } }
+  );
+
+  return result.matchedCount === 1;
+};
+
 const mongoRepository = {
   findByUserId: mongoFindByUserId,
   findByName: mongoFindByName,
   isParticipant: mongoIsParticipant,
   isAdmin: mongoIsAdmin,
   isValidId: (chatroomId) => mongoose.isValidObjectId(chatroomId),
+  addAdmin: mongoAddAdmin,
+  removeAdmin: mongoRemoveAdmin,
   close: async () => {},
 };
 
