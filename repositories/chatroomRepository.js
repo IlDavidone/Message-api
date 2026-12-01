@@ -237,12 +237,44 @@ const mysqlIsAdmin = async (chatroomId, userId) => {
   return membership ? membership.admin : null;
 };
 
+const mysqlAddAdmin = async (chatroomId, user) => {
+  const mysqlChatroomId = toMysqlId(chatroomId);
+
+  if (mysqlChatroomId === null) {
+    return false;
+  }
+
+  const [result] = await getMysqlPool().execute(
+    "UPDATE participations SET is_admin = TRUE WHERE chatroom_id = ? AND user_id = ?",
+    [mysqlChatroomId, user._id]
+  );
+
+  return result.affectedRows === 1;
+};
+
+const mysqlRemoveAdmin = async (chatroomId, userId) => {
+  const mysqlChatroomId = toMysqlId(chatroomId);
+
+  if (mysqlChatroomId === null) {
+    return false;
+  }
+
+  const [result] = await getMysqlPool().execute(
+    "UPDATE participations SET is_admin = FALSE WHERE chatroom_id = ? AND user_id = ?",
+    [mysqlChatroomId, userId]
+  );
+
+  return result.affectedRows === 1;
+};
+
 const mysqlRepository = {
   findByUserId: mysqlFindByUserId,
   findByName: mysqlFindByName,
   isParticipant: mysqlIsParticipant,
   isAdmin: mysqlIsAdmin,
   isValidId: (chatroomId) => toMysqlId(chatroomId) !== null,
+  addAdmin: mysqlAddAdmin,
+  removeAdmin: mysqlRemoveAdmin,
   close: closeMysqlPool,
 };
 
