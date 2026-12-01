@@ -401,9 +401,7 @@ export const removeAdminInChatroom = async (req, res) => {
         .json({ message: "The provided chatroom name is invalid" });
     }
 
-    const existingUser = await User.findOne({
-      username: { $regex: `^${name}$`, $options: "i" },
-    });
+    const existingUser = await userRepository.findByUsername(name);
 
     if (!existingUser) {
       return res
@@ -411,9 +409,7 @@ export const removeAdminInChatroom = async (req, res) => {
         .json({ message: `No entry found with ${name} name` });
     }
 
-    const existingChatroom = await Chatroom.findOne({
-      name: { $regex: `^${chatroomName}$`, $options: "i" },
-    });
+    const existingChatroom = await chatroomRepository.findByName(chatroomName);
 
     if (!existingChatroom) {
       return res
@@ -427,7 +423,7 @@ export const removeAdminInChatroom = async (req, res) => {
       });
     }
 
-    if (existingChatroom.owner == existingUser.id) {
+    if (existingChatroom.owner == existingUser._id) {
       return res
         .status(409)
         .json({ message: "The owner cannot be removed from the admins" });
@@ -445,17 +441,15 @@ export const removeAdminInChatroom = async (req, res) => {
         .json({ message: "The selected admin doesn't exist" });
     }
 
-    const updatedAdminArray = adminArray.filter(
-      (admin) => admin.username.toLowerCase() != name.toLowerCase()
-    );
+    const removed = await chatroomRepository.removeAdmin(existingChatroom._id, existingUser._id);
 
-    console.log(updatedAdminArray);
+    if (!removed) {
+      return res
+        .status(400)
+        .json({ message: "The selected admin doesn't exist" });
+    }
 
-    const updatedChatroom = await Chatroom.findByIdAndUpdate(
-      existingChatroom._id,
-      { admins: updatedAdminArray },
-      { new: true }
-    );
+    const updatedChatroom = await chatroomRepository.findByName(existingChatroom.name);
 
     res.status(200).json({ updatedChatroom });
   } catch (err) {
