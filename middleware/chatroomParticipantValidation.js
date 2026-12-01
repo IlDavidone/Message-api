@@ -8,6 +8,10 @@ const chatroomParticipantValidation = async (req, res, next) => {
       return res.status(400).json({ message: "Invalid chatroom id provided" });
     }
 
+    if (!chatroomRepository.isValidId(chatroomId)) {
+      return res.status(400).json({ message: "Invalid chatroom id provided" });
+    }
+
     const isParticipant = await chatroomRepository.isParticipant(chatroomId, req.user._id);
 
     if (isParticipant === null) {

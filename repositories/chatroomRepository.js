@@ -86,6 +86,7 @@ const mongoRepository = {
   findByName: mongoFindByName,
   isParticipant: mongoIsParticipant,
   isAdmin: mongoIsAdmin,
+  isValidId: (chatroomId) => mongoose.isValidObjectId(chatroomId),
   close: async () => {},
 };
 
@@ -213,6 +214,7 @@ const mysqlRepository = {
   findByName: mysqlFindByName,
   isParticipant: mysqlIsParticipant,
   isAdmin: mysqlIsAdmin,
+  isValidId: (chatroomId) => toMysqlId(chatroomId) !== null,
   close: closeMysqlPool,
 };
 
