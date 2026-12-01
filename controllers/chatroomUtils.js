@@ -7,6 +7,7 @@ const Chatroom = require("../config/database/chatrooms");
 const Invitation = require("../config/database/invitations");
 const { isValidUploadSource } = require("./uploadValidation");
 const chatroomRepository = require("../repositories/chatroomRepository");
+const userRepository = require("../repositories/userRepository");
 
 export const getUserChatrooms = async (req, res) => {
   try {
@@ -317,9 +318,7 @@ export const addAdminToChatroom = async (req, res) => {
         .json({ message: "The provided chatroom name is invalid" });
     }
 
-    const existingUser = await User.findOne({
-      username: { $regex: `^${name}$`, $options: "i" },
-    });
+    const existingUser = await userRepository.findByUsername(name);
 
     if (!existingUser) {
       return res
@@ -327,9 +326,7 @@ export const addAdminToChatroom = async (req, res) => {
         .json({ message: `No entry found with ${name} name` });
     }
 
-    const existingChatroom = await Chatroom.findOne({
-      name: { $regex: `^${chatroomName}$`, $options: "i" },
-    });
+    const existingChatroom = await chatroomRepository.findByName(chatroomName);
 
     if (!existingChatroom) {
       return res
@@ -367,13 +364,15 @@ export const addAdminToChatroom = async (req, res) => {
       });
     }
 
-    adminArray.push({ id: existingUser._id, username: existingUser.username });
+    const added = await chatroomRepository.addAdmin(existingChatroom._id, existingUser);
 
-    const updatedChatroom = await Chatroom.findByIdAndUpdate(
-      existingChatroom._id,
-      { admins: adminArray },
-      { new: true }
-    );
+    if (!added) {
+      return res.status(400).json({
+        message: "The selected user isn't a partecipant of this chatroom",
+      });
+    }
+
+    const updatedChatroom = await chatroomRepository.findByName(existingChatroom.name);
 
     res.status(200).json({ updatedChatroom });
   } catch (err) {
