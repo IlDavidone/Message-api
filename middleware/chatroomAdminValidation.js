@@ -4,8 +4,6 @@ const chatroomRepository = require("../repositories/chatroomRepository");
 
 export const chatroomAdminValidation = async (req, res, next) => {
   try {
-    req.isAdmin = false;
-
     const chatroomId = req.params.id;
 
     if (!chatroomId) {
@@ -30,8 +28,6 @@ export const chatroomAdminValidation = async (req, res, next) => {
           "You are not authorized to begin this operation - Not a chatroom admin",
       });
     }
-
-    req.isAdmin = true;
 
     next();
   } catch (err) {
