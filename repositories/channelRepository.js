@@ -32,10 +32,35 @@ const mongoFindByName = async (chatroomId, name) => {
   return channel ? toChannel(channel) : null;
 };
 
+const duplicateChannelError = (message) => {
+  const error = new Error(message);
+  error.code = "DUPLICATE_CHANNEL";
+
+  return error;
+};
+
+const mongoInsert = async (chatroomId, { name, forAdmin }) => {
+  const existingChannel = await mongoFindByName(chatroomId, name);
+
+  if (existingChannel) {
+    throw duplicateChannelError("A channel with this name already exists in the chatroom");
+  }
+
+  const channel = await Channel.create({
+    chatroomId: String(chatroomId),
+    name: name,
+    forAdmin: forAdmin,
+    creationDate: Date.now(),
+  });
+
+  return toChannel(channel);
+};
+
 const mongoRepository = {
   findByChatroomId: mongoFindByChatroomId,
   findPublicByChatroomId: mongoFindPublicByChatroomId,
   findByName: mongoFindByName,
+  insert: mongoInsert,
   close: async () => {},
 };
 
@@ -104,10 +129,41 @@ const mysqlFindByName = async (chatroomId, name) => {
   return rows.length === 0 ? null : mysqlToChannel(rows[0]);
 };
 
+const mysqlInsert = async (chatroomId, { name, forAdmin }) => {
+  const mysqlChatroomId = toMysqlId(chatroomId);
+
+  if (mysqlChatroomId === null) {
+    throw new Error("Invalid chatroom id");
+  }
+
+  let result;
+
+  try {
+    [result] = await getMysqlPool().execute(
+      "INSERT INTO channels (chatroom_id, name, for_admin, created_at) VALUES (?, ?, ?, NOW())",
+      [mysqlChatroomId, name, forAdmin]
+    );
+  } catch (err) {
+    if (err.errno === 1062) {
+      throw duplicateChannelError(err.message);
+    }
+
+    throw err;
+  }
+
+  const [rows] = await getMysqlPool().execute(
+    "SELECT id, chatroom_id, name, for_admin, created_at FROM channels WHERE id = ?",
+    [result.insertId]
+  );
+
+  return mysqlToChannel(rows[0]);
+};
+
 const mysqlRepository = {
   findByChatroomId: mysqlFindByChatroomId,
   findPublicByChatroomId: mysqlFindPublicByChatroomId,
   findByName: mysqlFindByName,
+  insert: mysqlInsert,
   close: closeMysqlPool,
 };
 
