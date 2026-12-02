@@ -1,5 +1,5 @@
-const Chatroom = require("../config/database/chatrooms");
-const Channel = require("../config/database/channels");
+const chatroomRepository = require("../repositories/chatroomRepository");
+const channelRepository = require("../repositories/channelRepository");
 
 const channelForAdminValidation = async (req, res, next) => {
   try {
@@ -14,18 +14,19 @@ const channelForAdminValidation = async (req, res, next) => {
       return res.status(400).json({ message: "Invalid channel name provided" });
     }
 
-    const existingChatroom = await Chatroom.findById(chatroomId);
+    if (!chatroomRepository.isValidId(chatroomId)) {
+      return res.status(400).json({ message: "Invalid chatroom id provided" });
+    }
 
-    if (!existingChatroom) {
+    const isAdmin = await chatroomRepository.isAdmin(chatroomId, req.user._id);
+
+    if (isAdmin === null) {
       return res
         .status(404)
         .json({ message: "No chatroom found with provided id" });
     }
 
-    const existingChannel = await Channel.findOne({
-      name: { $regex: `^${channelName}$`, $options: "i" },
-      chatroomId: existingChatroom._id,
-    });
+    const existingChannel = await channelRepository.findByName(chatroomId, channelName);
 
     if (!existingChannel) {
       return res
@@ -37,13 +38,7 @@ const channelForAdminValidation = async (req, res, next) => {
       return next();
     }
 
-    const adminsArray = existingChatroom.admins;
-
-    const checkIfUserIsAdmin = adminsArray.find(
-      (admin) => admin.id == req.user._id
-    );
-
-    if (!checkIfUserIsAdmin) {
+    if (!isAdmin) {
       return res.status(403).json({
         message:
           "You are not authorized to perform this operation - Not a chatroom admin",
