@@ -21,9 +21,21 @@ const mongoFindPublicByChatroomId = async (chatroomId) => {
   return channels.map(toChannel);
 };
 
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const mongoFindByName = async (chatroomId, name) => {
+  const channel = await Channel.findOne({
+    chatroomId: String(chatroomId),
+    name: { $regex: `^${escapeRegex(name)}$`, $options: "i" },
+  });
+
+  return channel ? toChannel(channel) : null;
+};
+
 const mongoRepository = {
   findByChatroomId: mongoFindByChatroomId,
   findPublicByChatroomId: mongoFindPublicByChatroomId,
+  findByName: mongoFindByName,
   close: async () => {},
 };
 
@@ -77,9 +89,25 @@ const mysqlFindPublicByChatroomId = async (chatroomId) => {
   return rows.map(mysqlToChannel);
 };
 
+const mysqlFindByName = async (chatroomId, name) => {
+  const mysqlChatroomId = toMysqlId(chatroomId);
+
+  if (mysqlChatroomId === null) {
+    return null;
+  }
+
+  const [rows] = await getMysqlPool().execute(
+    "SELECT id, chatroom_id, name, for_admin, created_at FROM channels WHERE chatroom_id = ? AND name = ?",
+    [mysqlChatroomId, name]
+  );
+
+  return rows.length === 0 ? null : mysqlToChannel(rows[0]);
+};
+
 const mysqlRepository = {
   findByChatroomId: mysqlFindByChatroomId,
   findPublicByChatroomId: mysqlFindPublicByChatroomId,
+  findByName: mysqlFindByName,
   close: closeMysqlPool,
 };
 
