@@ -1,4 +1,4 @@
-const { test } = require("node:test");
+const { test } = require("../support/httpTest");
 const assert = require("node:assert");
 
 const BASE_URL = "http://localhost:3000/api/v1";

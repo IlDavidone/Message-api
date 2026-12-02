@@ -1,4 +1,4 @@
-const { test } = require("node:test");
+const { test } = require("../support/httpTest");
 const assert = require("node:assert");
 
 test("Garantire che non si possa accedere con credenziali errate", async () => {
