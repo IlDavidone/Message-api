@@ -4,6 +4,7 @@ const User = require("../config/database/users");
 const Chatroom = require("../config/database/chatrooms");
 const Channel = require("../config/database/channels");
 const channelRepository = require("../repositories/channelRepository");
+const chatroomRepository = require("../repositories/chatroomRepository");
 
 export const getAllChatroomChannels = async (req, res) => {
   try {
@@ -30,38 +31,25 @@ export const getAllPublicChatroomChannels = async (req, res) => {
       return res.status(400).json({ message: "Invalid chatroom id provided" });
     }
 
-    const existingChatroom = await Chatroom.findById(chatroomId);
+    if (!chatroomRepository.isValidId(chatroomId)) {
+      return res.status(400).json({ message: "Invalid chatroom id provided" });
+    }
 
-    if (!existingChatroom) {
+    const isParticipant = await chatroomRepository.isParticipant(chatroomId, req.user._id);
+
+    if (isParticipant === null) {
       return res
         .status(404)
         .json({ message: "No chatroom with provided id found" });
     }
 
-    const user = await User.findById(req.user._id);
-
-    const partecipantsArray = existingChatroom.partecipants;
-
-    const checkIfUserIsPartecipant = partecipantsArray.find(
-      (partecipants) => partecipants.id == user._id
-    );
-
-    if (!checkIfUserIsPartecipant) {
+    if (!isParticipant) {
       return res.status(403).json({
         message: "You are not authorized to fetch channels - Not a partecipant",
       });
     }
 
-    const existingPublicChannels = await Channel.find({
-      chatroomId: chatroomId,
-      forAdmin: false,
-    });
-
-    if (!existingPublicChannels) {
-      return res
-        .status(404)
-        .json({ message: "No channels found within this chatroom" });
-    }
+    const existingPublicChannels = await channelRepository.findPublicByChatroomId(chatroomId);
 
     res.status(200).json({ existingPublicChannels });
   } catch (err) {
