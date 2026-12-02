@@ -74,28 +74,22 @@ export const createChannel = async (req, res) => {
       return res.status(400).json({ message: "Invalid channel name provided" });
     }
 
-    const existingChatroom = await Chatroom.findById(chatroomId);
+    let channelInsertion;
 
-    if (!existingChatroom) {
-      return res
-        .status(404)
-        .json({ message: "No chatroom with provided id found" });
+    try {
+      channelInsertion = await channelRepository.insert(chatroomId, {
+        name: channelName,
+        forAdmin: false, //temporary hardcoded value
+      });
+    } catch (err) {
+      if (err.code === "DUPLICATE_CHANNEL") {
+        return res.status(409).json({
+          message: "A channel with the provided name already exists in this chatroom",
+        });
+      }
+
+      throw err;
     }
-
-    const channelInsertion = new Channel({
-      chatroomId: existingChatroom._id,
-      name: channelName,
-      forAdmin: false, //temporary hardcoded value
-      creationDate: Date.now(),
-    });
-
-    if (!channelInsertion) {
-      return res
-        .status(400)
-        .json({ message: "Invalid channel informations provided" });
-    }
-
-    await channelInsertion.save();
 
     res.status(201).json({ channelInsertion });
   } catch (err) {
