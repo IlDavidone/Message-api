@@ -3,6 +3,7 @@ const require = createRequire(import.meta.url);
 const User = require("../config/database/users");
 const Chatroom = require("../config/database/chatrooms");
 const Channel = require("../config/database/channels");
+const channelRepository = require("../repositories/channelRepository");
 
 export const getAllChatroomChannels = async (req, res) => {
   try {
@@ -12,21 +13,7 @@ export const getAllChatroomChannels = async (req, res) => {
       return res.status(400).json({ message: "Invalid chatroom id provided" });
     }
 
-    const existingChatroom = await Chatroom.findById(chatroomId);
-
-    if (!existingChatroom) {
-      return res
-        .status(404)
-        .json({ message: "No chatroom with provided id found" });
-    }
-
-    const existingChannels = await Channel.find({ chatroomId: chatroomId });
-
-    if (!existingChannels) {
-      return res
-        .status(404)
-        .json({ message: "No channels found within this chatroom" });
-    }
+    const existingChannels = await channelRepository.findByChatroomId(chatroomId);
 
     res.status(200).json({ existingChannels });
   } catch (err) {
