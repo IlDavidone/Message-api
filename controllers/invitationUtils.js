@@ -3,6 +3,9 @@ const require = createRequire(import.meta.url);
 const User = require("../config/database/users");
 const Chatroom = require("../config/database/chatrooms");
 const Invitation = require("../config/database/invitations");
+const invitationRepository = require("../repositories/invitationRepository");
+const chatroomRepository = require("../repositories/chatroomRepository");
+const userRepository = require("../repositories/userRepository");
 
 export const fetchInvitations = async (req, res) => {
   try {
@@ -34,7 +37,7 @@ export const acceptInvitation = async (req, res) => {
   try {
     const invitationId = req.params.id;
 
-    const existingInvitation = await Invitation.findById(invitationId);
+    const existingInvitation = await invitationRepository.findById(invitationId);
 
     if (!existingInvitation) {
       return res
@@ -42,7 +45,7 @@ export const acceptInvitation = async (req, res) => {
         .json({ message: "No invitation with provided id found" });
     }
 
-    if (existingInvitation.recipient != req.user._id) {
+    if (String(existingInvitation.recipient) !== String(req.user._id)) {
       return res
         .status(403)
         .json({ message: "You are not authorized to accept this invitation" });
@@ -52,29 +55,22 @@ export const acceptInvitation = async (req, res) => {
       return res.status(409).json({ message: "Invitation already accepted" });
     }
 
-    const existingChatroom = await Chatroom.findById(
-      existingInvitation.chatroomId
+    const isParticipant = await chatroomRepository.isParticipant(
+      existingInvitation.chatroomId,
+      req.user._id
     );
 
-    if (!existingChatroom) {
+    if (isParticipant === null) {
       return res.status(404).json({ message: "Chatroom not found" });
     }
 
-    let partecipantsArray = existingChatroom.partecipants;
-
-    const partecipantExists = partecipantsArray.find(
-      (partecipant) => partecipant.id == req.user._id
-    );
-
-    console.log(partecipantExists);
-
-    if (partecipantExists) {
+    if (isParticipant) {
       return res
         .status(409)
         .json({ message: "You are already a partecipant of this chatroom" });
     }
 
-    const user = await User.findById(req.user._id);
+    const user = await userRepository.findById(req.user._id);
 
     if (!user) {
       return res
@@ -82,22 +78,7 @@ export const acceptInvitation = async (req, res) => {
         .json({ message: "Invalid token provided - Sign-in again" });
     }
 
-    const userPartecipationsArray = user.partecipates;
-
-    userPartecipationsArray.push({
-      chatroomId: existingChatroom._id,
-      chatroomName: existingChatroom.name,
-    });
-
-    partecipantsArray.push({ id: req.user._id, username: user.username });
-
-    const updatedInvitation = await Invitation.findByIdAndUpdate(
-      req.params.id,
-      {
-        accepted: true,
-      },
-      { new: true }
-    );
+    const updatedInvitation = await invitationRepository.accept(invitationId, user);
 
     if (!updatedInvitation) {
       return res
@@ -105,33 +86,18 @@ export const acceptInvitation = async (req, res) => {
         .json({ message: "Failed to update invitation acceptation" });
     }
 
-    const updatedPartecipants = await Chatroom.findByIdAndUpdate(
-      existingInvitation.chatroomId,
-      {
-        partecipants: partecipantsArray,
-        updateDate: Date.now(),
-      },
-      { new: true }
-    );
-
-    if (!updatedPartecipants) {
-      return res
-        .status(400)
-        .json({ message: "Failed to update chatroom partecipants" });
+    res.status(200).json({ updatedInvitation });
+  } catch (err) {
+    if (err.code === "ALREADY_ACCEPTED") {
+      return res.status(409).json({ message: "Invitation already accepted" });
     }
 
-    const updatedUser = await User.findByIdAndUpdate(
-      req.user._id,
-      {
-        partecipates: userPartecipationsArray,
-      },
-      { new: true }
-    );
+    if (err.code === "ALREADY_PARTICIPANT") {
+      return res
+        .status(409)
+        .json({ message: "You are already a partecipant of this chatroom" });
+    }
 
-    res
-      .status(200)
-      .json({ updatedInvitation, updatedPartecipants, updatedUser });
-  } catch (err) {
     console.log(
       "An error occurred while accepting an invitation: ",
       err.message
