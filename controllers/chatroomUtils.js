@@ -77,15 +77,7 @@ export const createChatroom = async (req, res) => {
       return res.status(400).json({ message: "Provide a valid chatroom name" });
     }
 
-    const existingChatroom = await Chatroom.findOne({
-      name: { $regex: chatroomName, $options: "i" },
-    });
-
-    if (existingChatroom) {
-      return res.status(409).json({ message: "Chatroom name already taken" });
-    }
-
-    const user = await User.findById(req.user._id);
+    const user = await userRepository.findById(req.user._id);
 
     if (!user) {
       return res
@@ -93,60 +85,23 @@ export const createChatroom = async (req, res) => {
         .json({ message: "Invalid token credentials, please log in again" });
     }
 
-    const userPartecipationsArray = user.partecipates;
+    const chatroom = await chatroomRepository.create(user, chatroomName);
 
-    const chatroomInsertion = new Chatroom({
-      name: chatroomName,
-      isPublic: false,
-      partecipants: [
-        {
-          id: user._id,
-          username: user.username,
-        },
-      ],
-      creator: user._id,
-      owner: user._id,
-      admins: [
-        {
-          id: user._id,
-          username: user.username,
-        },
-      ],
-      image: "",
-      creationDate: Date.now(),
-      updateDate: Date.now(),
+    res.status(201).json({
+      name: chatroom.name,
+      isPublic: chatroom.isPublic,
+      partecipants: chatroom.partecipants,
+      creator: chatroom.creator,
+      owner: chatroom.owner,
+      admins: chatroom.admins,
+      creationDate: chatroom.creationDate,
+      updateDate: chatroom.updateDate,
     });
-
-    userPartecipationsArray.push({
-      chatroomId: chatroomInsertion._id,
-      chatroomName: chatroomInsertion.name,
-    });
-
-    const updatedUser = await User.findByIdAndUpdate(
-      req.user._id,
-      {
-        partecipates: userPartecipationsArray,
-      },
-      { new: true }
-    );
-
-    if (chatroomInsertion) {
-      await chatroomInsertion.save();
-      res.status(201).json({
-        name: chatroomInsertion.name,
-        isPublic: chatroomInsertion.isPublic,
-        partecipants: chatroomInsertion.partecipants,
-        creator: chatroomInsertion.creator,
-        owner: chatroomInsertion.owner,
-        admins: chatroomInsertion.admins,
-        creationDate: chatroomInsertion.creationDate,
-        updateDate: chatroomInsertion.updateDate,
-        updatedUser,
-      });
-    } else {
-      res.status(400).json({ message: "Invalid data provided" });
-    }
   } catch (err) {
+    if (err.code === "DUPLICATE_CHATROOM") {
+      return res.status(409).json({ message: "Chatroom name already taken" });
+    }
+
     console.log("An error occurred while creating a chatroom: ", err.message);
     res.status(500).json({ message: "Internal server error" });
   }
