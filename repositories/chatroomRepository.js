@@ -107,6 +107,44 @@ const mongoRemoveAdmin = async (chatroomId, userId) => {
   return result.matchedCount === 1;
 };
 
+const duplicateChatroomError = (message) => {
+  const error = new Error(message);
+  error.code = "DUPLICATE_CHATROOM";
+
+  return error;
+};
+
+const mongoCreate = async (owner, name) => {
+  if (await mongoFindByName(name)) {
+    throw duplicateChatroomError("A chatroom with this name already exists");
+  }
+
+  const ownerId = String(owner._id);
+
+  const chatroom = await Chatroom.create({
+    name: name,
+    isPublic: false,
+    partecipants: [{ id: ownerId, username: owner.username }],
+    creator: ownerId,
+    owner: ownerId,
+    admins: [{ id: ownerId, username: owner.username }],
+    image: "",
+    creationDate: Date.now(),
+    updateDate: Date.now(),
+  });
+
+  await User.findByIdAndUpdate(owner._id, {
+    $push: {
+      partecipates: {
+        chatroomId: String(chatroom._id),
+        chatroomName: chatroom.name,
+      },
+    },
+  });
+
+  return toChatroom(chatroom);
+};
+
 const mongoRepository = {
   findByUserId: mongoFindByUserId,
   findByName: mongoFindByName,
@@ -115,6 +153,7 @@ const mongoRepository = {
   isValidId: (chatroomId) => mongoose.isValidObjectId(chatroomId),
   addAdmin: mongoAddAdmin,
   removeAdmin: mongoRemoveAdmin,
+  create: mongoCreate,
   close: async () => {},
 };
 
@@ -267,6 +306,38 @@ const mysqlRemoveAdmin = async (chatroomId, userId) => {
   return result.affectedRows === 1;
 };
 
+const mysqlCreate = async (owner, name) => {
+  const connection = await getMysqlPool().getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    const [result] = await connection.execute(
+      "INSERT INTO chatrooms (name, is_public, creator_id, owner_id, created_at, updated_at) VALUES (?, FALSE, ?, ?, NOW(), NOW())",
+      [name, owner._id, owner._id]
+    );
+
+    await connection.execute(
+      "INSERT INTO participations (user_id, chatroom_id, is_admin) VALUES (?, ?, TRUE)",
+      [owner._id, result.insertId]
+    );
+
+    await connection.commit();
+  } catch (err) {
+    await connection.rollback();
+
+    if (err.errno === 1062) {
+      throw duplicateChatroomError(err.message);
+    }
+
+    throw err;
+  } finally {
+    connection.release();
+  }
+
+  return await mysqlFindByName(name);
+};
+
 const mysqlRepository = {
   findByUserId: mysqlFindByUserId,
   findByName: mysqlFindByName,
@@ -275,6 +346,7 @@ const mysqlRepository = {
   isValidId: (chatroomId) => toMysqlId(chatroomId) !== null,
   addAdmin: mysqlAddAdmin,
   removeAdmin: mysqlRemoveAdmin,
+  create: mysqlCreate,
   close: closeMysqlPool,
 };
 
