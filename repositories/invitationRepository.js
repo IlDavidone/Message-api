@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 const Invitation = require("../config/database/invitations");
+const Chatroom = require("../config/database/chatrooms");
+const User = require("../config/database/users");
 const { getMysqlPool, closeMysqlPool } = require("./mysqlPool");
 
 const toInvitation = (invitation) => ({
@@ -65,13 +67,119 @@ const mysqlFindById = async (id) => {
   });
 };
 
+const invitationError = (code, message) => {
+  const error = new Error(message);
+  error.code = code;
+
+  return error;
+};
+
+const mongoAccept = async (invitationId, user) => {
+  const invitation = await Invitation.findById(invitationId);
+
+  if (!invitation) {
+    return null;
+  }
+
+  if (invitation.accepted === true) {
+    throw invitationError("ALREADY_ACCEPTED", "The invitation is already accepted");
+  }
+
+  const chatroom = await Chatroom.findById(invitation.chatroomId);
+
+  if (!chatroom) {
+    return null;
+  }
+
+  const userId = String(user._id);
+
+  if (chatroom.partecipants.some((partecipant) => String(partecipant.id) === userId)) {
+    throw invitationError("ALREADY_PARTICIPANT", "The user is already a partecipant of the chatroom");
+  }
+
+  const updatedInvitation = await Invitation.findByIdAndUpdate(
+    invitationId,
+    { accepted: true },
+    { new: true }
+  );
+
+  await Chatroom.findByIdAndUpdate(chatroom._id, {
+    $push: { partecipants: { id: userId, username: user.username } },
+    $set: { updateDate: Date.now() },
+  });
+
+  await User.findByIdAndUpdate(user._id, {
+    $push: {
+      partecipates: {
+        chatroomId: String(chatroom._id),
+        chatroomName: chatroom.name,
+      },
+    },
+  });
+
+  return toInvitation(updatedInvitation);
+};
+
 const mongoRepository = {
   findById: mongoFindById,
+  accept: mongoAccept,
   close: async () => {},
+};
+
+const mysqlAccept = async (invitationId, user) => {
+  const invitation = await mysqlFindById(invitationId);
+
+  if (!invitation) {
+    return null;
+  }
+
+  if (invitation.accepted === true) {
+    throw invitationError("ALREADY_ACCEPTED", "The invitation is already accepted");
+  }
+
+  const connection = await getMysqlPool().getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    const [updated] = await connection.execute(
+      "UPDATE invitations SET accepted = TRUE, updated_at = NOW() WHERE id = ? AND accepted = FALSE",
+      [invitation._id]
+    );
+
+    if (updated.affectedRows === 0) {
+      throw invitationError("ALREADY_ACCEPTED", "The invitation is already accepted");
+    }
+
+    await connection.execute(
+      "INSERT INTO participations (user_id, chatroom_id, is_admin) VALUES (?, ?, FALSE)",
+      [user._id, invitation.chatroomId]
+    );
+
+    await connection.execute(
+      "UPDATE chatrooms SET updated_at = NOW() WHERE id = ?",
+      [invitation.chatroomId]
+    );
+
+    await connection.commit();
+  } catch (err) {
+    await connection.rollback();
+
+    if (err.errno === 1062) {
+      throw invitationError("ALREADY_PARTICIPANT", err.message);
+    }
+
+    throw err;
+  } finally {
+    connection.release();
+  }
+
+  return await mysqlFindById(invitationId);
 };
 
 const mysqlRepository = {
   findById: mysqlFindById,
+  accept: mysqlAccept,
   close: closeMysqlPool,
 };
 
