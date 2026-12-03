@@ -23,6 +23,7 @@ function loadFresh(modulePath, store) {
     process.env.USER_STORE = store;
     process.env.CHATROOM_STORE = store;
     process.env.CHANNEL_STORE = store;
+    process.env.INVITATION_STORE = store;
     const resolvedPath = require.resolve(modulePath);
     delete require.cache[resolvedPath];
     return require(resolvedPath);
