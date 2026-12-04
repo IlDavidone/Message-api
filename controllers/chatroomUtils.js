@@ -4,10 +4,10 @@ const mongoose = require("mongoose");
 const cloudinary = require("../config/images/cloudinary");
 const User = require("../config/database/users");
 const Chatroom = require("../config/database/chatrooms");
-const Invitation = require("../config/database/invitations");
 const { isValidUploadSource } = require("./uploadValidation");
 const chatroomRepository = require("../repositories/chatroomRepository");
 const userRepository = require("../repositories/userRepository");
+const invitationRepository = require("../repositories/invitationRepository");
 
 export const getUserChatrooms = async (req, res) => {
   try {
@@ -427,13 +427,13 @@ export const sendPartecipantInvitation = async (req, res) => {
         .json({ message: "The provided chatroom name is invalid" });
     }
 
-    if (!userId || !mongoose.isValidObjectId(userId)) {
+    if (!userId || !chatroomRepository.isValidId(userId)) {
       return res
         .status(400)
         .json({ message: "The provided user id is invalid" });
     }
 
-    const existingUser = await User.findById(userId);
+    const existingUser = await userRepository.findById(userId);
 
     if (!existingUser) {
       return res
@@ -441,9 +441,7 @@ export const sendPartecipantInvitation = async (req, res) => {
         .json({ message: `No user found with id ${userId}` });
     }
 
-    const existingChatroom = await Chatroom.findOne({
-      name: { $regex: `^${chatroomName}$`, $options: "i" },
-    });
+    const existingChatroom = await chatroomRepository.findByName(chatroomName);
 
     if (!existingChatroom) {
       return res
@@ -451,9 +449,10 @@ export const sendPartecipantInvitation = async (req, res) => {
         .json({ message: `No entry found with ${chatroomName} chatroom name` });
     }
 
-    const isOwner = existingChatroom.owner == req.user._id;
+    const requesterId = String(req.user._id);
+    const isOwner = String(existingChatroom.owner) === requesterId;
     const isAdmin = existingChatroom.admins.some(
-      (admin) => admin.id == req.user._id
+      (admin) => String(admin.id) === requesterId
     );
 
     if (!isOwner && !isAdmin) {
@@ -462,14 +461,14 @@ export const sendPartecipantInvitation = async (req, res) => {
       });
     }
 
-    if (existingUser.id == req.user._id) {
+    if (String(existingUser._id) === requesterId) {
       return res.status(400).json({
         message: "You cannot invite yourself to a chatroom",
       });
     }
 
     const isAlreadyParticipant = existingChatroom.partecipants.some(
-      (partecipant) => partecipant.id == existingUser.id
+      (partecipant) => String(partecipant.id) === String(existingUser._id)
     );
 
     if (isAlreadyParticipant) {
@@ -478,11 +477,10 @@ export const sendPartecipantInvitation = async (req, res) => {
       });
     }
 
-    const pendingInvitation = await Invitation.findOne({
-      chatroomId: existingChatroom._id,
-      recipient: existingUser._id,
-      accepted: false,
-    });
+    const pendingInvitation = await invitationRepository.findPending(
+      existingChatroom._id,
+      existingUser._id
+    );
 
     if (pendingInvitation) {
       return res.status(409).json({
@@ -490,26 +488,19 @@ export const sendPartecipantInvitation = async (req, res) => {
       });
     }
 
-    const invitationInsertion = new Invitation({
+    const invitation = await invitationRepository.insert({
       chatroomId: existingChatroom._id,
       creator: req.user._id,
       recipient: existingUser._id,
-      accepted: false,
-      creationDate: Date.now(),
     });
 
-    if (!invitationInsertion) {
-      return res.status(400).json({ message: "Failed to send invitation" });
-    }
-
-    await invitationInsertion.save();
     res.status(201).json({
-      id: invitationInsertion._id,
-      chatroomId: invitationInsertion.chatroomId,
-      creator: invitationInsertion.creator,
-      recipient: invitationInsertion.recipient,
-      accepted: invitationInsertion.accepted,
-      creationDate: invitationInsertion.creationDate,
+      id: invitation._id,
+      chatroomId: invitation.chatroomId,
+      creator: invitation.creator,
+      recipient: invitation.recipient,
+      accepted: invitation.accepted,
+      creationDate: invitation.creationDate,
     });
   } catch (err) {
     console.log("An error occurred while sending an invitation: ", err.message);
