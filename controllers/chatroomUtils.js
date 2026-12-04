@@ -152,6 +152,56 @@ export const deleteChatroom = async (req, res) => {
   }
 };
 
+const changeChatroomOwner = async (req, res) => {
+  const chatroomId = req.params.id;
+  const ownerUsername = req.body.owner;
+
+  if (!chatroomRepository.isValidId(chatroomId)) {
+    return res
+      .status(400)
+      .json({ message: "The provided chatroom id is invalid" });
+  }
+
+  const chatroom = await chatroomRepository.findById(chatroomId);
+
+  if (!chatroom) {
+    return res
+      .status(404)
+      .json({ message: `No chatroom with the provided id found` });
+  }
+
+  if (String(chatroom.owner) !== String(req.user._id)) {
+    return res.status(403).json({
+      message: "You are not authorized to change the chatroom owner",
+    });
+  }
+
+  const newOwner = await userRepository.findByUsername(ownerUsername);
+
+  if (!newOwner) {
+    return res
+      .status(404)
+      .json({ message: "No user found with the provided username" });
+  }
+
+  const isParticipant = chatroom.partecipants.some(
+    (partecipant) => String(partecipant.id) === String(newOwner._id)
+  );
+
+  if (!isParticipant) {
+    return res.status(400).json({
+      message: "The new owner must be a partecipant of the chatroom",
+    });
+  }
+
+  const updatedChatroom = await chatroomRepository.changeOwner(
+    chatroom._id,
+    newOwner._id
+  );
+
+  res.status(200).json(updatedChatroom);
+};
+
 export const updateChatroom = async (req, res) => {
   try {
     const chatroomId = req.params.id;
@@ -161,6 +211,10 @@ export const updateChatroom = async (req, res) => {
       return res
         .status(400)
         .json({ message: "The provided chatroom id is invalid" });
+    }
+
+    if (owner && name === undefined && isPublic === undefined && !image) {
+      return await changeChatroomOwner(req, res);
     }
 
     let chatroomProperties = await Chatroom.findById(chatroomId);
