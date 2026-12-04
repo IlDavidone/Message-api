@@ -25,6 +25,32 @@ const mongoFindById = async (id) => {
   return invitation ? toInvitation(invitation) : null;
 };
 
+const mongoFindPending = async (chatroomId, recipientId) => {
+  if (!mongoose.isValidObjectId(chatroomId) || !mongoose.isValidObjectId(recipientId)) {
+    return null;
+  }
+
+  const invitation = await Invitation.findOne({
+    chatroomId: String(chatroomId),
+    recipient: String(recipientId),
+    accepted: false,
+  });
+
+  return invitation ? toInvitation(invitation) : null;
+};
+
+const mongoInsert = async ({ chatroomId, creator, recipient }) => {
+  const invitation = await Invitation.create({
+    chatroomId: String(chatroomId),
+    creator: String(creator),
+    recipient: String(recipient),
+    accepted: false,
+    creationDate: Date.now(),
+  });
+
+  return toInvitation(invitation);
+};
+
 const toMysqlId = (id) => {
   if (typeof id === "number" && Number.isInteger(id) && id > 0) {
     return id;
@@ -36,6 +62,18 @@ const toMysqlId = (id) => {
 
   return null;
 };
+
+const fromMysqlRow = (row) =>
+  toInvitation({
+    _id: row.id,
+    chatroomId: row.chatroom_id,
+    creator: row.sender_id,
+    recipient: row.recipient_id,
+    accepted: Boolean(row.accepted),
+    creationDate: row.created_at,
+    expirationDate: row.expiration_date,
+    originalMaxAge: row.original_max_age,
+  });
 
 const mysqlFindById = async (id) => {
   const mysqlId = toMysqlId(id);
@@ -49,22 +87,32 @@ const mysqlFindById = async (id) => {
     [mysqlId]
   );
 
-  if (rows.length === 0) {
+  return rows.length === 0 ? null : fromMysqlRow(rows[0]);
+};
+
+const mysqlFindPending = async (chatroomId, recipientId) => {
+  const mysqlChatroomId = toMysqlId(chatroomId);
+  const mysqlRecipientId = toMysqlId(recipientId);
+
+  if (mysqlChatroomId === null || mysqlRecipientId === null) {
     return null;
   }
 
-  const row = rows[0];
+  const [rows] = await getMysqlPool().execute(
+    "SELECT id, sender_id, recipient_id, chatroom_id, accepted, expiration_date, original_max_age, created_at FROM invitations WHERE chatroom_id = ? AND recipient_id = ? AND accepted = FALSE ORDER BY id LIMIT 1",
+    [mysqlChatroomId, mysqlRecipientId]
+  );
 
-  return toInvitation({
-    _id: row.id,
-    chatroomId: row.chatroom_id,
-    creator: row.sender_id,
-    recipient: row.recipient_id,
-    accepted: Boolean(row.accepted),
-    creationDate: row.created_at,
-    expirationDate: row.expiration_date,
-    originalMaxAge: row.original_max_age,
-  });
+  return rows.length === 0 ? null : fromMysqlRow(rows[0]);
+};
+
+const mysqlInsert = async ({ chatroomId, creator, recipient }) => {
+  const [result] = await getMysqlPool().execute(
+    "INSERT INTO invitations (sender_id, recipient_id, chatroom_id, accepted, created_at, updated_at) VALUES (?, ?, ?, FALSE, NOW(), NOW())",
+    [creator, recipient, chatroomId]
+  );
+
+  return await mysqlFindById(result.insertId);
 };
 
 const invitationError = (code, message) => {
@@ -122,6 +170,8 @@ const mongoAccept = async (invitationId, user) => {
 
 const mongoRepository = {
   findById: mongoFindById,
+  findPending: mongoFindPending,
+  insert: mongoInsert,
   accept: mongoAccept,
   close: async () => {},
 };
@@ -179,6 +229,8 @@ const mysqlAccept = async (invitationId, user) => {
 
 const mysqlRepository = {
   findById: mysqlFindById,
+  findPending: mysqlFindPending,
+  insert: mysqlInsert,
   accept: mysqlAccept,
   close: closeMysqlPool,
 };
