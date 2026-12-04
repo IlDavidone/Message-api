@@ -145,6 +145,30 @@ const mongoCreate = async (owner, name) => {
   return toChatroom(chatroom);
 };
 
+const mongoChangeOwner = async (chatroomId, newOwnerId) => {
+  if (!mongoose.isValidObjectId(chatroomId)) {
+    return null;
+  }
+
+  const chatroom = await Chatroom.findById(chatroomId);
+  const newOwner = await User.findById(newOwnerId);
+
+  if (!chatroom || !newOwner) {
+    return null;
+  }
+
+  const newOwnerString = String(newOwner._id);
+  const update = { $set: { owner: newOwnerString, updateDate: Date.now() } };
+
+  if (!chatroom.admins.some((admin) => String(admin.id) === newOwnerString)) {
+    update.$push = { admins: { id: newOwnerString, username: newOwner.username } };
+  }
+
+  const updated = await Chatroom.findByIdAndUpdate(chatroom._id, update, { new: true });
+
+  return toChatroom(updated);
+};
+
 const mongoRepository = {
   findByUserId: mongoFindByUserId,
   findByName: mongoFindByName,
@@ -154,6 +178,7 @@ const mongoRepository = {
   addAdmin: mongoAddAdmin,
   removeAdmin: mongoRemoveAdmin,
   create: mongoCreate,
+  changeOwner: mongoChangeOwner,
   close: async () => {},
 };
 
@@ -338,6 +363,50 @@ const mysqlCreate = async (owner, name) => {
   return await mysqlFindByName(name);
 };
 
+const mysqlChangeOwner = async (chatroomId, newOwnerId) => {
+  const mysqlChatroomId = toMysqlId(chatroomId);
+  const mysqlNewOwnerId = toMysqlId(newOwnerId);
+
+  if (mysqlChatroomId === null || mysqlNewOwnerId === null) {
+    return null;
+  }
+
+  const [rows] = await getMysqlPool().execute(
+    "SELECT name FROM chatrooms WHERE id = ?",
+    [mysqlChatroomId]
+  );
+
+  if (rows.length === 0) {
+    return null;
+  }
+
+  const connection = await getMysqlPool().getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    await connection.execute(
+      "UPDATE chatrooms SET owner_id = ?, updated_at = NOW() WHERE id = ?",
+      [mysqlNewOwnerId, mysqlChatroomId]
+    );
+
+    await connection.execute(
+      "UPDATE participations SET is_admin = TRUE WHERE user_id = ? AND chatroom_id = ?",
+      [mysqlNewOwnerId, mysqlChatroomId]
+    );
+
+    await connection.commit();
+  } catch (err) {
+    await connection.rollback();
+
+    throw err;
+  } finally {
+    connection.release();
+  }
+
+  return await mysqlFindByName(rows[0].name);
+};
+
 const mysqlRepository = {
   findByUserId: mysqlFindByUserId,
   findByName: mysqlFindByName,
@@ -347,6 +416,7 @@ const mysqlRepository = {
   addAdmin: mysqlAddAdmin,
   removeAdmin: mysqlRemoveAdmin,
   create: mysqlCreate,
+  changeOwner: mysqlChangeOwner,
   close: closeMysqlPool,
 };
 
