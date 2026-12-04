@@ -52,6 +52,16 @@ const mongoFindByName = async (name) => {
   return chatroom ? toChatroom(chatroom) : null;
 };
 
+const mongoFindById = async (chatroomId) => {
+  if (!mongoose.isValidObjectId(chatroomId)) {
+    return null;
+  }
+
+  const chatroom = await Chatroom.findById(chatroomId);
+
+  return chatroom ? toChatroom(chatroom) : null;
+};
+
 const mongoFindMembership = async (chatroomId, userId) => {
   if (!mongoose.isValidObjectId(chatroomId)) {
     return null;
@@ -172,6 +182,7 @@ const mongoChangeOwner = async (chatroomId, newOwnerId) => {
 const mongoRepository = {
   findByUserId: mongoFindByUserId,
   findByName: mongoFindByName,
+  findById: mongoFindById,
   isParticipant: mongoIsParticipant,
   isAdmin: mongoIsAdmin,
   isValidId: (chatroomId) => mongoose.isValidObjectId(chatroomId),
@@ -256,6 +267,21 @@ const mysqlFindByName = async (name) => {
       .filter((member) => member.is_admin)
       .map((member) => ({ id: member.user_id, username: member.username })),
   };
+};
+
+const mysqlFindById = async (chatroomId) => {
+  const mysqlChatroomId = toMysqlId(chatroomId);
+
+  if (mysqlChatroomId === null) {
+    return null;
+  }
+
+  const [rows] = await getMysqlPool().execute(
+    "SELECT name FROM chatrooms WHERE id = ?",
+    [mysqlChatroomId]
+  );
+
+  return rows.length === 0 ? null : await mysqlFindByName(rows[0].name);
 };
 
 const toMysqlId = (id) => {
@@ -410,6 +436,7 @@ const mysqlChangeOwner = async (chatroomId, newOwnerId) => {
 const mysqlRepository = {
   findByUserId: mysqlFindByUserId,
   findByName: mysqlFindByName,
+  findById: mysqlFindById,
   isParticipant: mysqlIsParticipant,
   isAdmin: mysqlIsAdmin,
   isValidId: (chatroomId) => toMysqlId(chatroomId) !== null,
