@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Channel = require("../config/database/channels");
 const { getMysqlPool, closeMysqlPool } = require("./mysqlPool");
 
@@ -56,11 +57,22 @@ const mongoInsert = async (chatroomId, { name, forAdmin }) => {
   return toChannel(channel);
 };
 
+const mongoRemove = async (channelId) => {
+  if (!mongoose.isValidObjectId(channelId)) {
+    return false;
+  }
+
+  const result = await Channel.deleteOne({ _id: channelId });
+
+  return result.deletedCount === 1;
+};
+
 const mongoRepository = {
   findByChatroomId: mongoFindByChatroomId,
   findPublicByChatroomId: mongoFindPublicByChatroomId,
   findByName: mongoFindByName,
   insert: mongoInsert,
+  remove: mongoRemove,
   close: async () => {},
 };
 
@@ -159,11 +171,27 @@ const mysqlInsert = async (chatroomId, { name, forAdmin }) => {
   return mysqlToChannel(rows[0]);
 };
 
+const mysqlRemove = async (channelId) => {
+  const mysqlChannelId = toMysqlId(channelId);
+
+  if (mysqlChannelId === null) {
+    return false;
+  }
+
+  const [result] = await getMysqlPool().execute(
+    "DELETE FROM channels WHERE id = ?",
+    [mysqlChannelId]
+  );
+
+  return result.affectedRows === 1;
+};
+
 const mysqlRepository = {
   findByChatroomId: mysqlFindByChatroomId,
   findPublicByChatroomId: mysqlFindPublicByChatroomId,
   findByName: mysqlFindByName,
   insert: mysqlInsert,
+  remove: mysqlRemove,
   close: closeMysqlPool,
 };
 
