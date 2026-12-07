@@ -179,6 +179,42 @@ const mongoChangeOwner = async (chatroomId, newOwnerId) => {
   return toChatroom(updated);
 };
 
+const mongoUpdate = async (chatroomId, { name, isPublic, image }) => {
+  if (!mongoose.isValidObjectId(chatroomId)) {
+    return null;
+  }
+
+  const chatroom = await Chatroom.findById(chatroomId);
+
+  if (!chatroom) {
+    return null;
+  }
+
+  const changes = { updateDate: Date.now() };
+
+  if (name !== undefined) {
+    const sameName = await mongoFindByName(name);
+
+    if (sameName && String(sameName._id) !== String(chatroom._id)) {
+      throw duplicateChatroomError("A chatroom with this name already exists");
+    }
+
+    changes.name = name;
+  }
+
+  if (isPublic !== undefined) {
+    changes.isPublic = isPublic;
+  }
+
+  if (image !== undefined) {
+    changes.image = image;
+  }
+
+  const updated = await Chatroom.findByIdAndUpdate(chatroom._id, { $set: changes }, { new: true });
+
+  return toChatroom(updated);
+};
+
 const mongoRepository = {
   findByUserId: mongoFindByUserId,
   findByName: mongoFindByName,
@@ -190,6 +226,7 @@ const mongoRepository = {
   removeAdmin: mongoRemoveAdmin,
   create: mongoCreate,
   changeOwner: mongoChangeOwner,
+  update: mongoUpdate,
   close: async () => {},
 };
 
@@ -433,6 +470,56 @@ const mysqlChangeOwner = async (chatroomId, newOwnerId) => {
   return await mysqlFindByName(rows[0].name);
 };
 
+const mysqlUpdatableColumns = {
+  name: "name",
+  isPublic: "is_public",
+  image: "image",
+};
+
+const mysqlUpdate = async (chatroomId, fields) => {
+  const mysqlChatroomId = toMysqlId(chatroomId);
+
+  if (mysqlChatroomId === null) {
+    return null;
+  }
+
+  const [rows] = await getMysqlPool().execute(
+    "SELECT id FROM chatrooms WHERE id = ?",
+    [mysqlChatroomId]
+  );
+
+  if (rows.length === 0) {
+    return null;
+  }
+
+  const assignments = [];
+  const values = [];
+
+  for (const [field, column] of Object.entries(mysqlUpdatableColumns)) {
+    if (fields[field] !== undefined) {
+      assignments.push(`${column} = ?`);
+      values.push(fields[field]);
+    }
+  }
+
+  if (assignments.length > 0) {
+    try {
+      await getMysqlPool().execute(
+        `UPDATE chatrooms SET ${assignments.join(", ")}, updated_at = NOW() WHERE id = ?`,
+        [...values, mysqlChatroomId]
+      );
+    } catch (err) {
+      if (err.errno === 1062) {
+        throw duplicateChatroomError(err.message);
+      }
+
+      throw err;
+    }
+  }
+
+  return await mysqlFindById(mysqlChatroomId);
+};
+
 const mysqlRepository = {
   findByUserId: mysqlFindByUserId,
   findByName: mysqlFindByName,
@@ -444,6 +531,7 @@ const mysqlRepository = {
   removeAdmin: mysqlRemoveAdmin,
   create: mysqlCreate,
   changeOwner: mysqlChangeOwner,
+  update: mysqlUpdate,
   close: closeMysqlPool,
 };
 
