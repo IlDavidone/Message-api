@@ -103,7 +103,7 @@ export const deleteChannel = async (req, res) => {
     const chatroomId = req.params.id;
     const channelName = req.params.name;
 
-    if (!chatroomId) {
+    if (!chatroomId || !chatroomRepository.isValidId(chatroomId)) {
       return res
         .status(400)
         .json({ message: "The provided chatroom id is not valid" });
@@ -115,7 +115,7 @@ export const deleteChannel = async (req, res) => {
         .json({ message: "The provided channel name is not valid" });
     }
 
-    const existingChatroom = await Chatroom.findById(chatroomId);
+    const existingChatroom = await chatroomRepository.findById(chatroomId);
 
     if (!existingChatroom) {
       return res
@@ -123,10 +123,10 @@ export const deleteChannel = async (req, res) => {
         .json({ message: "No chatroom found with provided id" });
     }
 
-    const existingChannel = await Channel.findOne({
-      chatroomId: chatroomId,
-      name: { $regex: `^${channelName}$`, $options: "i" },
-    });
+    const existingChannel = await channelRepository.findByName(
+      chatroomId,
+      channelName
+    );
 
     if (!existingChannel) {
       return res
@@ -134,11 +134,13 @@ export const deleteChannel = async (req, res) => {
         .json({ message: "No channel found with provided id" });
     }
 
-    Channel.deleteOne({ _id: existingChannel._id })
-      .then(console.log(`${existingChannel.name} has been deleted`))
-      .catch((err) => {
-        console.log(`An error occurred while deleting ${channelName} channel`);
-      });
+    const deleted = await channelRepository.remove(existingChannel._id);
+
+    if (!deleted) {
+      return res
+        .status(404)
+        .json({ message: "No channel found with provided id" });
+    }
 
     res.status(200).json({
       message: "The channel has been deleted successfully!",
