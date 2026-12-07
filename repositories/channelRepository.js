@@ -67,12 +67,49 @@ const mongoRemove = async (channelId) => {
   return result.deletedCount === 1;
 };
 
+const mongoUpdate = async (channelId, { name, forAdmin }) => {
+  if (!mongoose.isValidObjectId(channelId)) {
+    return null;
+  }
+
+  const channel = await Channel.findById(channelId);
+
+  if (!channel) {
+    return null;
+  }
+
+  const changes = {};
+
+  if (name !== undefined) {
+    const sameName = await mongoFindByName(channel.chatroomId, name);
+
+    if (sameName && String(sameName._id) !== String(channel._id)) {
+      throw duplicateChannelError("A channel with this name already exists in the chatroom");
+    }
+
+    changes.name = name;
+  }
+
+  if (forAdmin !== undefined) {
+    changes.forAdmin = forAdmin;
+  }
+
+  if (Object.keys(changes).length === 0) {
+    return toChannel(channel);
+  }
+
+  const updated = await Channel.findByIdAndUpdate(channel._id, { $set: changes }, { new: true });
+
+  return toChannel(updated);
+};
+
 const mongoRepository = {
   findByChatroomId: mongoFindByChatroomId,
   findPublicByChatroomId: mongoFindPublicByChatroomId,
   findByName: mongoFindByName,
   insert: mongoInsert,
   remove: mongoRemove,
+  update: mongoUpdate,
   close: async () => {},
 };
 
@@ -186,12 +223,67 @@ const mysqlRemove = async (channelId) => {
   return result.affectedRows === 1;
 };
 
+const mysqlUpdatableColumns = {
+  name: "name",
+  forAdmin: "for_admin",
+};
+
+const mysqlUpdate = async (channelId, fields) => {
+  const mysqlChannelId = toMysqlId(channelId);
+
+  if (mysqlChannelId === null) {
+    return null;
+  }
+
+  const [existing] = await getMysqlPool().execute(
+    "SELECT id FROM channels WHERE id = ?",
+    [mysqlChannelId]
+  );
+
+  if (existing.length === 0) {
+    return null;
+  }
+
+  const assignments = [];
+  const values = [];
+
+  for (const [field, column] of Object.entries(mysqlUpdatableColumns)) {
+    if (fields[field] !== undefined) {
+      assignments.push(`${column} = ?`);
+      values.push(fields[field]);
+    }
+  }
+
+  if (assignments.length > 0) {
+    try {
+      await getMysqlPool().execute(
+        `UPDATE channels SET ${assignments.join(", ")} WHERE id = ?`,
+        [...values, mysqlChannelId]
+      );
+    } catch (err) {
+      if (err.errno === 1062) {
+        throw duplicateChannelError(err.message);
+      }
+
+      throw err;
+    }
+  }
+
+  const [rows] = await getMysqlPool().execute(
+    "SELECT id, chatroom_id, name, for_admin, created_at FROM channels WHERE id = ?",
+    [mysqlChannelId]
+  );
+
+  return mysqlToChannel(rows[0]);
+};
+
 const mysqlRepository = {
   findByChatroomId: mysqlFindByChatroomId,
   findPublicByChatroomId: mysqlFindPublicByChatroomId,
   findByName: mysqlFindByName,
   insert: mysqlInsert,
   remove: mysqlRemove,
+  update: mysqlUpdate,
   close: closeMysqlPool,
 };
 
