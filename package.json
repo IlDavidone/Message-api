@@ -15,8 +15,10 @@
   "main": "app.js",
   "scripts": {
     "start": "node app.js",
+    "start:test-db": "DB_NAME=message_api_test node app.js",
     "dev": "nodemon app.js",
-    "test": "node --test"
+    "test": "node --test",
+    "test:test-db": "DB_NAME=message_api_test node --test"
   },
   "dependencies": {
     "cloudinary": "^2.7.0",
