@@ -1,11 +1,10 @@
 const mongoose = require("mongoose");
 const User = require("../config/database/users");
+const { toMysqlId, escapeRegex } = require("./helpers");
 
 const findByEmail = async (email) => {
   return await User.findOne({ email: email });
 };
-
-const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const findByUsername = async (username) => {
   return await User.findOne({
@@ -85,18 +84,6 @@ const mysqlFindByUsername = async (username) => {
   );
 
   return rows.length === 0 ? null : toUser(rows[0]);
-};
-
-const toMysqlId = (id) => {
-  if (typeof id === "number" && Number.isInteger(id) && id > 0) {
-    return id;
-  }
-
-  if (typeof id === "string" && /^\d+$/.test(id)) {
-    return Number(id);
-  }
-
-  return null;
 };
 
 const mysqlFindById = async (id) => {

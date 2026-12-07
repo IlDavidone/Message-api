@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Chatroom = require("../config/database/chatrooms");
 const User = require("../config/database/users");
 const { getMysqlPool, closeMysqlPool } = require("./mysqlPool");
+const { toMysqlId, escapeRegex } = require("./helpers");
 
 const toChatroom = (chatroom) => ({
   _id: chatroom._id,
@@ -41,8 +42,6 @@ const mongoFindByUserId = async (userId) => {
 
   return chatrooms;
 };
-
-const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const mongoFindByName = async (name) => {
   const chatroom = await Chatroom.findOne({
@@ -319,18 +318,6 @@ const mysqlFindById = async (chatroomId) => {
   );
 
   return rows.length === 0 ? null : await mysqlFindByName(rows[0].name);
-};
-
-const toMysqlId = (id) => {
-  if (typeof id === "number" && Number.isInteger(id) && id > 0) {
-    return id;
-  }
-
-  if (typeof id === "string" && /^\d+$/.test(id)) {
-    return Number(id);
-  }
-
-  return null;
 };
 
 const mysqlFindMembership = async (chatroomId, userId) => {

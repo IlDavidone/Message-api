@@ -3,6 +3,7 @@ const Invitation = require("../config/database/invitations");
 const Chatroom = require("../config/database/chatrooms");
 const User = require("../config/database/users");
 const { getMysqlPool, closeMysqlPool } = require("./mysqlPool");
+const { toMysqlId } = require("./helpers");
 
 const toInvitation = (invitation) => ({
   _id: invitation._id,
@@ -49,18 +50,6 @@ const mongoInsert = async ({ chatroomId, creator, recipient }) => {
   });
 
   return toInvitation(invitation);
-};
-
-const toMysqlId = (id) => {
-  if (typeof id === "number" && Number.isInteger(id) && id > 0) {
-    return id;
-  }
-
-  if (typeof id === "string" && /^\d+$/.test(id)) {
-    return Number(id);
-  }
-
-  return null;
 };
 
 const fromMysqlRow = (row) =>

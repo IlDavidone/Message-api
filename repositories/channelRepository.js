@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Channel = require("../config/database/channels");
 const { getMysqlPool, closeMysqlPool } = require("./mysqlPool");
+const { toMysqlId, escapeRegex } = require("./helpers");
 
 const toChannel = (channel) => ({
   _id: channel._id,
@@ -21,8 +22,6 @@ const mongoFindPublicByChatroomId = async (chatroomId) => {
 
   return channels.map(toChannel);
 };
-
-const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const mongoFindByName = async (chatroomId, name) => {
   const channel = await Channel.findOne({
@@ -111,18 +110,6 @@ const mongoRepository = {
   remove: mongoRemove,
   update: mongoUpdate,
   close: async () => {},
-};
-
-const toMysqlId = (id) => {
-  if (typeof id === "number" && Number.isInteger(id) && id > 0) {
-    return id;
-  }
-
-  if (typeof id === "string" && /^\d+$/.test(id)) {
-    return Number(id);
-  }
-
-  return null;
 };
 
 const mysqlToChannel = (row) => ({
