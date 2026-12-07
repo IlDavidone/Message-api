@@ -202,6 +202,81 @@ const changeChatroomOwner = async (req, res) => {
   res.status(200).json(updatedChatroom);
 };
 
+const changeChatroomProperties = async (req, res) => {
+  const chatroomId = req.params.id;
+  const { name, isPublic, image } = req.body;
+
+  if (!chatroomRepository.isValidId(chatroomId)) {
+    return res
+      .status(400)
+      .json({ message: "The provided chatroom id is invalid" });
+  }
+
+  const chatroom = await chatroomRepository.findById(chatroomId);
+
+  if (!chatroom) {
+    return res
+      .status(404)
+      .json({ message: `No chatroom with the provided id found` });
+  }
+
+  if (String(chatroom.owner) !== String(req.user._id)) {
+    return res.status(403).json({
+      message: "You are not authorized to update this chatroom - Only the owner can",
+    });
+  }
+
+  const fields = {};
+
+  if (name !== undefined) {
+    if (typeof name !== "string" || name.trim() === "") {
+      return res
+        .status(400)
+        .json({ message: "The provided chatroom name is invalid" });
+    }
+
+    const sameName = await chatroomRepository.findByName(name);
+
+    if (sameName && String(sameName._id) !== String(chatroom._id)) {
+      return res.status(409).json({
+        message: "A chatroom with the provided name already exists",
+      });
+    }
+
+    fields.name = name;
+  }
+
+  if (typeof isPublic === "boolean") {
+    fields.isPublic = isPublic;
+  }
+
+  if (image) {
+    if (!isValidUploadSource(image)) {
+      return res.status(400).json({ message: "Invalid image source provided" });
+    }
+
+    const upload = await cloudinary.uploader.upload(image);
+    fields.image = upload.secure_url;
+  }
+
+  try {
+    const updatedChatroom = await chatroomRepository.update(
+      chatroom._id,
+      fields
+    );
+
+    res.status(200).json(updatedChatroom);
+  } catch (err) {
+    if (err.code === "DUPLICATE_CHATROOM") {
+      return res.status(409).json({
+        message: "A chatroom with the provided name already exists",
+      });
+    }
+
+    throw err;
+  }
+};
+
 export const updateChatroom = async (req, res) => {
   try {
     const chatroomId = req.params.id;
@@ -215,6 +290,10 @@ export const updateChatroom = async (req, res) => {
 
     if (owner && name === undefined && isPublic === undefined && !image) {
       return await changeChatroomOwner(req, res);
+    }
+
+    if (!owner) {
+      return await changeChatroomProperties(req, res);
     }
 
     let chatroomProperties = await Chatroom.findById(chatroomId);
