@@ -1,9 +1,6 @@
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);
-const mongoose = require("mongoose");
 const cloudinary = require("../config/images/cloudinary");
-const User = require("../config/database/users");
-const Chatroom = require("../config/database/chatrooms");
 const { isValidUploadSource } = require("./uploadValidation");
 const chatroomRepository = require("../repositories/chatroomRepository");
 const userRepository = require("../repositories/userRepository");
@@ -117,30 +114,25 @@ export const deleteChatroom = async (req, res) => {
         .json({ message: "The provided chatroom name is invalid" });
     }
 
-    const existingChatroom = await Chatroom.findOne({
-      name: { $regex: `^${chatroomName}$`, $options: "i" },
-    });
+    const existingChatroom = await chatroomRepository.findByName(chatroomName);
 
     if (!existingChatroom) {
       return res.status(404).json({ message: "Chatroom not found" });
     }
 
-    const user = await User.findById(req.user._id);
-
-    if (existingChatroom.owner != user._id) {
+    if (String(existingChatroom.owner) !== String(req.user._id)) {
       return res.status(403).json({
         message: "You are not authorized to delete this chatroom",
       });
     }
 
-    Chatroom.deleteOne({ name: { $regex: `^${chatroomName}$`, $options: "i" } })
-      .then(console.log(`${chatroomName} deleted`))
-      .catch((err) => {
-        console.log(
-          `An error occurred during ${chatroomName} chatroom deletion: `,
-          err.message
-        );
+    const deleted = await chatroomRepository.remove(existingChatroom._id);
+
+    if (!deleted) {
+      return res.status(500).json({
+        message: `${chatroomName} could not be deleted`,
       });
+    }
 
     res.status(200).json({ message: `${chatroomName} has been deleted` });
   } catch (err) {
