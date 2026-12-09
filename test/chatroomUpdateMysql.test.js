@@ -209,16 +209,37 @@ test("[mysql] updateChatroom con una image non valida risponde 400 e non cambia 
 });
 
 for (const notBoolean of ["abc", "false", 0, null]) {
-    test(`[mysql] updateChatroom con isPublic ${JSON.stringify(notBoolean)} non lo cambia`, { skip }, async () => {
+    test(`[mysql] updateChatroom con isPublic ${JSON.stringify(notBoolean)} risponde 400 e non cambia niente`, { skip }, async () => {
         const owner = await insertSampleUser();
         const chatroom = await createPublicChatroomWithImage(owner);
 
-        const res = await callUpdateChatroom(chatroom._id, { name: chatroom.name, isPublic: notBoolean }, owner);
+        const res = await callUpdateChatroom(chatroom._id, { name: uniqueName("n"), isPublic: notBoolean }, owner);
 
-        assert.strictEqual(res.statusCode, 200);
-        assert.strictEqual(res.body.isPublic, true);
+        assert.strictEqual(res.statusCode, 400);
+
+        const chatroomRepository = require("../repositories/chatroomRepository");
+        const stored = await chatroomRepository.findById(chatroom._id);
+        assert.strictEqual(stored.name, chatroom.name);
+        assert.strictEqual(stored.isPublic, true);
+        assert.strictEqual(stored.image, startImage);
     });
 }
+
+test("[mysql] updateChatroom con isPublic non booleano e una image valida risponde 400 e non chiama l'upload", { skip }, async () => {
+    const owner = await insertSampleUser();
+    const chatroom = await createPublicChatroomWithImage(owner);
+
+    await withFakeUpload(async (calls) => {
+        const res = await callUpdateChatroom(chatroom._id, { isPublic: "abc", image: "https://example.com/new.png" }, owner);
+
+        assert.strictEqual(res.statusCode, 400);
+        assert.strictEqual(calls.length, 0);
+    });
+
+    const chatroomRepository = require("../repositories/chatroomRepository");
+    const stored = await chatroomRepository.findById(chatroom._id);
+    assert.strictEqual(stored.image, startImage);
+});
 
 for (const badName of ["", "   ", 123, null]) {
     test(`[mysql] updateChatroom con name ${JSON.stringify(badName)} risponde 400 e non cambia niente`, { skip }, async () => {
