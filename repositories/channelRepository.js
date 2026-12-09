@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const Channel = require("../config/database/channels");
+const Message = require("../config/database/messages");
 const { getMysqlPool, closeMysqlPool } = require("./mysqlPool");
 const { toMysqlId, escapeRegex } = require("./helpers");
 
@@ -63,7 +64,13 @@ const mongoRemove = async (channelId) => {
 
   const result = await Channel.deleteOne({ _id: channelId });
 
-  return result.deletedCount === 1;
+  if (result.deletedCount !== 1) {
+    return false;
+  }
+
+  await Message.deleteMany({ recipient: String(channelId), toChatroom: true });
+
+  return true;
 };
 
 const mongoUpdate = async (channelId, { name, forAdmin }) => {
