@@ -204,7 +204,7 @@ const changeChatroomOwner = async (req, res) => {
 
 const changeChatroomProperties = async (req, res) => {
   const chatroomId = req.params.id;
-  const { name, isPublic, image } = req.body;
+  const { name, isPublic, owner, image } = req.body;
 
   if (!chatroomRepository.isValidId(chatroomId)) {
     return res
@@ -256,6 +256,34 @@ const changeChatroomProperties = async (req, res) => {
     fields.isPublic = isPublic;
   }
 
+  let newOwner;
+
+  if (owner) {
+    if (typeof owner !== "string") {
+      return res
+        .status(400)
+        .json({ message: "The provided owner username is invalid" });
+    }
+
+    newOwner = await userRepository.findByUsername(owner);
+
+    if (!newOwner) {
+      return res
+        .status(404)
+        .json({ message: "No user found with the provided username" });
+    }
+
+    const isParticipant = chatroom.partecipants.some(
+      (partecipant) => String(partecipant.id) === String(newOwner._id)
+    );
+
+    if (!isParticipant) {
+      return res.status(400).json({
+        message: "The new owner must be a partecipant of the chatroom",
+      });
+    }
+  }
+
   if (image) {
     if (!isValidUploadSource(image)) {
       return res.status(400).json({ message: "Invalid image source provided" });
@@ -266,10 +294,19 @@ const changeChatroomProperties = async (req, res) => {
   }
 
   try {
-    const updatedChatroom = await chatroomRepository.update(
+    let updatedChatroom = await chatroomRepository.update(
       chatroom._id,
       fields
     );
+
+    // Two separate writes, not atomic: if changeOwner fails after update, the
+    // fields stay changed and the owner does not.
+    if (newOwner) {
+      updatedChatroom = await chatroomRepository.changeOwner(
+        chatroom._id,
+        newOwner._id
+      );
+    }
 
     res.status(200).json(updatedChatroom);
   } catch (err) {
@@ -298,97 +335,7 @@ export const updateChatroom = async (req, res) => {
       return await changeChatroomOwner(req, res);
     }
 
-    if (!owner) {
-      return await changeChatroomProperties(req, res);
-    }
-
-    let chatroomProperties = await Chatroom.findById(chatroomId);
-
-    if (!chatroomProperties) {
-      return res
-        .status(404)
-        .json({ message: `No chatroom with the provided id found` });
-    }
-
-    if (chatroomProperties.owner != req.user._id) {
-      return res.status(403).json({
-        message: "You are not authorized to update this chatroom - Only the owner can",
-      });
-    }
-
-    let checkIfNameExists = await Chatroom.findOne({
-      _id: { $ne: chatroomProperties._id },
-      name: { $regex: `^${name}$`, $options: "i" },
-    });
-
-    if (checkIfNameExists) {
-      return res.status(409).json({
-        message: "A chatroom with the provided name already exists",
-      });
-    }
-
-    chatroomProperties.name = name;
-
-    if (isPublic !== undefined) {
-      chatroomProperties.isPublic = isPublic;
-    }
-
-    if (owner) {
-      if (chatroomProperties.owner != req.user._id) {
-        return res.status(403).json({
-          message: "You are not authorized to change the chatroom owner",
-        });
-      }
-
-      const newOwner = await User.findOne({
-        username: { $regex: `^${owner}$`, $options: "i" },
-      });
-
-      if (!newOwner) {
-        return res
-          .status(404)
-          .json({ message: "No user found with the provided username" });
-      }
-
-      const isParticipant = chatroomProperties.partecipants.some(
-        (partecipant) => partecipant.id == newOwner.id
-      );
-
-      if (!isParticipant) {
-        return res.status(400).json({
-          message: "The new owner must be a partecipant of the chatroom",
-        });
-      }
-
-      chatroomProperties.owner = newOwner._id;
-    }
-
-    let chatroomImage = "";
-
-    if (image) {
-      if (!isValidUploadSource(image)) {
-        return res
-          .status(400)
-          .json({ message: "Invalid image source provided" });
-      }
-
-      const upload = await cloudinary.uploader.upload(image);
-      chatroomImage = upload.secure_url;
-    }
-
-    const updatedChatroom = await Chatroom.findByIdAndUpdate(
-      chatroomProperties._id,
-      {
-        name: chatroomProperties.name,
-        isPublic: chatroomProperties.isPublic,
-        owner: chatroomProperties.owner,
-        image: chatroomImage,
-        updateDate: Date.now(),
-      },
-      { new: true }
-    );
-
-    res.status(200).json(updatedChatroom);
+    return await changeChatroomProperties(req, res);
   } catch (err) {
     console.log("An error occurred while updating a chatroom: ", err.message);
     res.status(500).json({ message: "Internal server error" });
