@@ -299,3 +299,30 @@ for (const notString of [5, { username: "x" }, ["x"]]) {
         await assertUnchanged(chatroom, owner);
     });
 }
+
+test("[mysql] updateChatroom con owner e name: se la scrittura di nome e campi risponde che il nome è preso (409), il proprietario non cambia", { skip }, async () => {
+    const owner = await insertSampleUser();
+    const newOwner = await insertSampleUser();
+    const chatroom = await createPublicChatroomWithImage(owner);
+    await addPartecipant(chatroom._id, newOwner);
+
+    const chatroomRepository = require("../repositories/chatroomRepository");
+    const originalUpdate = chatroomRepository.update;
+
+    chatroomRepository.update = async () => {
+        const error = new Error("A chatroom with this name already exists");
+        error.code = "DUPLICATE_CHATROOM";
+        throw error;
+    };
+
+    try {
+        const res = await callUpdateChatroom(chatroom._id, { owner: newOwner.username, name: uniqueName("n") }, owner);
+
+        assert.strictEqual(res.statusCode, 409);
+    } finally {
+        chatroomRepository.update = originalUpdate;
+    }
+
+    await assertUnchanged(chatroom, owner);
+    assert.strictEqual(await chatroomRepository.isAdmin(chatroom._id, newOwner._id), false);
+});
