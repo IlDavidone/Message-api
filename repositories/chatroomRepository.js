@@ -1,6 +1,9 @@
 const mongoose = require("mongoose");
 const Chatroom = require("../config/database/chatrooms");
 const User = require("../config/database/users");
+const Channel = require("../config/database/channels");
+const Message = require("../config/database/messages");
+const Invitation = require("../config/database/invitations");
 const { getMysqlPool, closeMysqlPool } = require("./mysqlPool");
 const { toMysqlId, escapeRegex } = require("./helpers");
 
@@ -214,6 +217,29 @@ const mongoUpdate = async (chatroomId, { name, isPublic, image }) => {
   return toChatroom(updated);
 };
 
+const mongoRemove = async (chatroomId) => {
+  if (!mongoose.isValidObjectId(chatroomId)) {
+    return false;
+  }
+
+  const result = await Chatroom.deleteOne({ _id: chatroomId });
+
+  if (result.deletedCount !== 1) {
+    return false;
+  }
+
+  // Mongo has no foreign keys: what MySQL deletes with ON DELETE CASCADE is deleted here by hand.
+  // The channel ids are read before the channels are deleted.
+  const channels = await Channel.find({ chatroomId: String(chatroomId) }, { _id: 1 });
+  const channelIds = channels.map((channel) => String(channel._id));
+
+  await Message.deleteMany({ recipient: { $in: channelIds }, toChatroom: true });
+  await Channel.deleteMany({ chatroomId: String(chatroomId) });
+  await Invitation.deleteMany({ chatroomId: String(chatroomId) });
+
+  return true;
+};
+
 const mongoRepository = {
   findByUserId: mongoFindByUserId,
   findByName: mongoFindByName,
@@ -226,6 +252,7 @@ const mongoRepository = {
   create: mongoCreate,
   changeOwner: mongoChangeOwner,
   update: mongoUpdate,
+  remove: mongoRemove,
   close: async () => {},
 };
 
@@ -507,6 +534,22 @@ const mysqlUpdate = async (chatroomId, fields) => {
   return await mysqlFindById(mysqlChatroomId);
 };
 
+const mysqlRemove = async (chatroomId) => {
+  const mysqlChatroomId = toMysqlId(chatroomId);
+
+  if (mysqlChatroomId === null) {
+    return false;
+  }
+
+  // participations, channels (and their messages) and invitations go with the chatroom: ON DELETE CASCADE.
+  const [result] = await getMysqlPool().execute(
+    "DELETE FROM chatrooms WHERE id = ?",
+    [mysqlChatroomId]
+  );
+
+  return result.affectedRows === 1;
+};
+
 const mysqlRepository = {
   findByUserId: mysqlFindByUserId,
   findByName: mysqlFindByName,
@@ -519,6 +562,7 @@ const mysqlRepository = {
   create: mysqlCreate,
   changeOwner: mysqlChangeOwner,
   update: mysqlUpdate,
+  remove: mysqlRemove,
   close: closeMysqlPool,
 };
 
