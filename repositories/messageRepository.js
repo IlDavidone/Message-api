@@ -1,0 +1,143 @@
+const Message = require("../config/database/messages");
+const { getMysqlPool, closeMysqlPool } = require("./mysqlPool");
+const { toMysqlId } = require("./helpers");
+
+const toMessage = (message) => ({
+  _id: message._id,
+  sender: message.sender,
+  toChatroom: message.toChatroom,
+  recipient: message.recipient,
+  text: message.text ?? "",
+  media: [...message.media],
+  createdAt: message.createdAt,
+});
+
+const mongoInsert = async (channelId, { senderId, text, media = [] }) => {
+  const message = await Message.create({
+    sender: String(senderId),
+    toChatroom: true,
+    recipient: String(channelId),
+    text: text,
+    media: media,
+  });
+
+  return toMessage(message);
+};
+
+const mongoFindByChannelId = async (channelId) => {
+  const messages = await Message.find({
+    recipient: String(channelId),
+    toChatroom: true,
+  }).sort({ createdAt: 1, _id: 1 });
+
+  return messages.map(toMessage);
+};
+
+const mongoRepository = {
+  insert: mongoInsert,
+  findByChannelId: mongoFindByChannelId,
+  close: async () => {},
+};
+
+const mysqlToMessage = (row, media) => ({
+  _id: row.id,
+  sender: row.user_id,
+  toChatroom: true,
+  recipient: row.channel_id,
+  text: row.text,
+  media: media,
+  createdAt: row.created_at,
+});
+
+const mysqlReadMedia = async (messageIds) => {
+  const mediaByMessage = new Map();
+
+  if (messageIds.length === 0) {
+    return mediaByMessage;
+  }
+
+  const [rows] = await getMysqlPool().query(
+    "SELECT message_id, url FROM message_media WHERE message_id IN (?) ORDER BY message_id, position",
+    [messageIds]
+  );
+
+  for (const row of rows) {
+    if (!mediaByMessage.has(row.message_id)) {
+      mediaByMessage.set(row.message_id, []);
+    }
+
+    mediaByMessage.get(row.message_id).push(row.url);
+  }
+
+  return mediaByMessage;
+};
+
+const mysqlInsert = async (channelId, { senderId, text, media = [] }) => {
+  const mysqlChannelId = toMysqlId(channelId);
+  const mysqlSenderId = toMysqlId(senderId);
+
+  if (mysqlChannelId === null || mysqlSenderId === null) {
+    throw new Error("Invalid channel or sender id");
+  }
+
+  const connection = await getMysqlPool().getConnection();
+  let messageId;
+
+  try {
+    await connection.beginTransaction();
+
+    const [result] = await connection.execute(
+      "INSERT INTO messages (user_id, channel_id, text, created_at) VALUES (?, ?, ?, NOW())",
+      [mysqlSenderId, mysqlChannelId, text ?? ""]
+    );
+
+    messageId = result.insertId;
+
+    for (let position = 0; position < media.length; position++) {
+      await connection.execute(
+        "INSERT INTO message_media (message_id, position, url) VALUES (?, ?, ?)",
+        [messageId, position, media[position]]
+      );
+    }
+
+    await connection.commit();
+  } catch (err) {
+    await connection.rollback();
+
+    throw err;
+  } finally {
+    connection.release();
+  }
+
+  const [rows] = await getMysqlPool().execute(
+    "SELECT id, user_id, channel_id, text, created_at FROM messages WHERE id = ?",
+    [messageId]
+  );
+
+  return mysqlToMessage(rows[0], [...media]);
+};
+
+const mysqlFindByChannelId = async (channelId) => {
+  const mysqlChannelId = toMysqlId(channelId);
+
+  if (mysqlChannelId === null) {
+    return [];
+  }
+
+  const [rows] = await getMysqlPool().execute(
+    "SELECT id, user_id, channel_id, text, created_at FROM messages WHERE channel_id = ? ORDER BY created_at, id",
+    [mysqlChannelId]
+  );
+
+  const mediaByMessage = await mysqlReadMedia(rows.map((row) => row.id));
+
+  return rows.map((row) => mysqlToMessage(row, mediaByMessage.get(row.id) ?? []));
+};
+
+const mysqlRepository = {
+  insert: mysqlInsert,
+  findByChannelId: mysqlFindByChannelId,
+  close: closeMysqlPool,
+};
+
+module.exports = process.env.MESSAGE_STORE === "mysql" ? mysqlRepository : mongoRepository;
