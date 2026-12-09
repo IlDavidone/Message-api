@@ -284,3 +284,19 @@ test("[mysql] insert in un canale che non esiste fallisce", { skip: missingConfi
 
     await assert.rejects(messageRepository.insert(adapters.mysql.unknownId(), { senderId: owner._id, text: "nel vuoto" }));
 });
+
+test("[mysql] dopo un insert fallito il successivo funziona e nel canale c'è solo il messaggio riuscito", { skip: missingConfiguration("mysql") }, async () => {
+    const userRepository = setup("mysql");
+    const owner = await insertSampleUser(userRepository);
+    const channelId = await createChannel(adapters.mysql, owner);
+    const messageRepository = loadMessageRepository("mysql");
+
+    await assert.rejects(
+        messageRepository.insert(channelId, { senderId: owner._id, text: "fallito", media: ["https://example.com/" + "x".repeat(600)] })
+    );
+    await messageRepository.insert(channelId, { senderId: owner._id, text: "riuscito", media: ["https://example.com/a.png"] });
+
+    const messages = await messageRepository.findByChannelId(channelId);
+
+    assert.deepStrictEqual(messages.map((message) => message.text), ["riuscito"]);
+});
