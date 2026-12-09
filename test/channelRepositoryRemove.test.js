@@ -215,16 +215,41 @@ test("[mysql] remove cancella anche i messaggi del canale e lascia quelli degli 
     assert.strictEqual(kept[0].n, 1);
 });
 
-test("[mongo] remove non cancella i messaggi", { skip: missingConfiguration("mongo") }, async () => {
+test("[mongo] remove cancella i messaggi del canale e lascia quelli degli altri canali e di un'altra chatroom", { skip: missingConfiguration("mongo") }, async () => {
+    const Message = require("../config/database/messages");
+    const userRepository = setup("mongo");
+    const owner = await insertSampleUser(userRepository);
+    const chatroomId = await adapters.mongo.insertChatroom(owner, uniqueName("c"));
+    const otherChatroomId = await adapters.mongo.insertChatroom(owner, uniqueName("o"));
+    const channelId = await adapters.mongo.insertChannel(chatroomId, "generale", false);
+    const otherChannelId = await adapters.mongo.insertChannel(chatroomId, "annunci", false);
+    const channelInOtherChatroomId = await adapters.mongo.insertChannel(otherChatroomId, "generale", false);
+    const sharedText = uniqueName("stesso-testo");
+
+    for (const [id, text] of [[channelId, sharedText], [channelId, uniqueName("due")], [otherChannelId, uniqueName("tre")], [channelInOtherChatroomId, sharedText]]) {
+        await Message.create({ sender: String(owner._id), toChatroom: true, recipient: String(id), text: text });
+    }
+
+    const channelRepository = loadFresh("../repositories/channelRepository", "mongo");
+    assert.strictEqual(await channelRepository.remove(channelId), true);
+
+    assert.strictEqual(await Message.countDocuments({ recipient: String(channelId) }), 0);
+    assert.strictEqual(await Message.countDocuments({ recipient: String(otherChannelId) }), 1);
+    assert.strictEqual(await Message.countDocuments({ recipient: String(channelInOtherChatroomId), text: sharedText }), 1);
+});
+
+test("[mongo] remove non cancella i messaggi che non sono di un canale", { skip: missingConfiguration("mongo") }, async () => {
     const Message = require("../config/database/messages");
     const userRepository = setup("mongo");
     const owner = await insertSampleUser(userRepository);
     const chatroomId = await adapters.mongo.insertChatroom(owner, uniqueName("c"));
     const channelId = await adapters.mongo.insertChannel(chatroomId, "generale", false);
-    const message = await Message.create({ sender: String(owner._id), text: uniqueName("m") });
+    const direct = await Message.create({ sender: String(owner._id), toChatroom: false, recipient: String(channelId), text: uniqueName("diretto") });
+    const withoutRecipient = await Message.create({ sender: String(owner._id), text: uniqueName("senza-destinatario") });
 
     const channelRepository = loadFresh("../repositories/channelRepository", "mongo");
-    await channelRepository.remove(channelId);
+    assert.strictEqual(await channelRepository.remove(channelId), true);
 
-    assert.ok(await Message.findById(message._id));
+    assert.ok(await Message.findById(direct._id));
+    assert.ok(await Message.findById(withoutRecipient._id));
 });
