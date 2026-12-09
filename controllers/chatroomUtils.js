@@ -246,7 +246,13 @@ const changeChatroomProperties = async (req, res) => {
     fields.name = name;
   }
 
-  if (typeof isPublic === "boolean") {
+  if (isPublic !== undefined) {
+    if (typeof isPublic !== "boolean") {
+      return res
+        .status(400)
+        .json({ message: "The provided isPublic value is invalid" });
+    }
+
     fields.isPublic = isPublic;
   }
 
