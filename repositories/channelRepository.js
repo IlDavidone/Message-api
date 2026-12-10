@@ -109,7 +109,18 @@ const mongoUpdate = async (channelId, { name, forAdmin }) => {
   return toChannel(updated);
 };
 
+const mongoFindById = async (channelId) => {
+  if (!mongoose.isValidObjectId(channelId)) {
+    return null;
+  }
+
+  const channel = await Channel.findById(channelId);
+
+  return channel ? toChannel(channel) : null;
+};
+
 const mongoRepository = {
+  findById: mongoFindById,
   findByChatroomId: mongoFindByChatroomId,
   findPublicByChatroomId: mongoFindPublicByChatroomId,
   findByName: mongoFindByName,
@@ -167,6 +178,21 @@ const mysqlFindByName = async (chatroomId, name) => {
   const [rows] = await getMysqlPool().execute(
     "SELECT id, chatroom_id, name, for_admin, created_at FROM channels WHERE chatroom_id = ? AND name = ?",
     [mysqlChatroomId, name]
+  );
+
+  return rows.length === 0 ? null : mysqlToChannel(rows[0]);
+};
+
+const mysqlFindById = async (channelId) => {
+  const mysqlChannelId = toMysqlId(channelId);
+
+  if (mysqlChannelId === null) {
+    return null;
+  }
+
+  const [rows] = await getMysqlPool().execute(
+    "SELECT id, chatroom_id, name, for_admin, created_at FROM channels WHERE id = ?",
+    [mysqlChannelId]
   );
 
   return rows.length === 0 ? null : mysqlToChannel(rows[0]);
@@ -272,6 +298,7 @@ const mysqlUpdate = async (channelId, fields) => {
 };
 
 const mysqlRepository = {
+  findById: mysqlFindById,
   findByChatroomId: mysqlFindByChatroomId,
   findPublicByChatroomId: mysqlFindPublicByChatroomId,
   findByName: mysqlFindByName,
