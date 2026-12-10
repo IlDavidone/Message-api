@@ -187,11 +187,11 @@ export const removeMessage = async (req, res) => {
   try {
     const messageId = req.params.id;
 
-    if (!messageId || !mongoose.isValidObjectId(messageId)) {
+    if (!messageId || !messageRepository.isValidId(messageId)) {
       return res.status(400).json({ message: "Invalid message id format" });
     }
 
-    const existingMessage = await Message.findById(messageId);
+    const existingMessage = await messageRepository.findById(messageId);
 
     if (!existingMessage) {
       return res
@@ -199,25 +199,24 @@ export const removeMessage = async (req, res) => {
         .json({ message: "No message found with provided id" });
     }
 
-    if (existingMessage.sender != req.user._id) {
-      const existingChannel = await Channel.findById(existingMessage.recipient);
+    if (String(existingMessage.sender) !== String(req.user._id)) {
+      const existingChannel = await channelRepository.findById(existingMessage.recipient);
 
-      const isChatroomAdmin = existingChannel
-        ? await chatroomRepository.isAdmin(existingChannel.chatroomId, req.user._id)
-        : false;
+      let isChatroomAdmin = false;
+      if (existingChannel) {
+        isChatroomAdmin = await chatroomRepository.isAdmin(existingChannel.chatroomId, req.user._id);
+      }
 
       if (!isChatroomAdmin) {
-        return res
-          .status(403)
-          .json({ message: "Can't remove the message - Not authorized" });
+        return res.status(403).json({ message: "Can't remove the message - Not authorized" });
       }
     }
 
-    Message.deleteOne({ _id: messageId })
-      .then(console.log("Message deleted!"))
-      .catch((err) => {
-        console.log("An error occurred while deleting a message");
-      });
+    const removed = await messageRepository.remove(messageId);
+
+    if (!removed) {
+      return res.status(500).json({ message: "Internal server error" });
+    }
 
     res.status(200).json({
       message: "The message has been deleted successfully",

@@ -132,6 +132,16 @@ test("[mysql] removeMessage lascia cancellare il messaggio al suo mittente (non 
     assert.strictEqual(await stillThere(message), false);
 });
 
+test("[mysql] removeMessage riconosce il mittente anche se il suo id arriva come stringa", { skip }, async () => {
+    const { member, channel } = await setupChatroom();
+    const message = await addMessage(channel, member, "mio messaggio");
+
+    const res = await callRemoveMessage(message._id, { _id: String(member._id) });
+
+    assert.strictEqual(res.statusCode, 200);
+    assert.strictEqual(await stillThere(message), false);
+});
+
 test("[mysql] removeMessage lascia cancellare il messaggio di un altro a un admin della chatroom", { skip }, async () => {
     const { admin, member, channel } = await setupChatroom();
     const message = await addMessage(channel, member, "di un partecipante");
