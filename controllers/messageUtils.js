@@ -5,6 +5,8 @@ const Message = require("../config/database/messages");
 const Chatroom = require("../config/database/chatrooms");
 const Channel = require("../config/database/channels");
 const chatroomRepository = require("../repositories/chatroomRepository");
+const channelRepository = require("../repositories/channelRepository");
+const messageRepository = require("../repositories/messageRepository");
 const cloudinary = require("../config/images/cloudinary");
 const { isValidUploadSource } = require("./uploadValidation");
 
@@ -28,7 +30,7 @@ export const sendMessages = async (req, res) => {
       return res.status(400).json({ message: "Invalid channel name provided" });
     }
 
-    const existingChatroom = await Chatroom.findById(chatroomId);
+    const existingChatroom = await chatroomRepository.findById(chatroomId);
 
     if (!existingChatroom) {
       return res
@@ -36,10 +38,10 @@ export const sendMessages = async (req, res) => {
         .json({ message: "No chatroom found with provided" });
     }
 
-    const existingChannel = await Channel.findOne({
-      name: { $regex: `^${channelName}$`, $options: "i" },
-      chatroomId: existingChatroom._id,
-    });
+    const existingChannel = await channelRepository.findByName(
+      existingChatroom._id,
+      channelName
+    );
 
     if (!existingChannel) {
       return res
@@ -56,25 +58,19 @@ export const sendMessages = async (req, res) => {
             .status(400)
             .json({ message: "Invalid media source provided" });
         }
+      }
 
+      for (let i = 0; i < media.length; i++){
         const upload = await cloudinary.uploader.upload(media[i]);
         mediaUrlArray.push(upload.secure_url);
       }
     }
 
-    const messageInsertion = new Message({
-      sender: req.user._id,
-      toChatroom: true,
-      recipient: existingChannel._id,
-      text: text,
-      media: mediaUrlArray,
-    });
+    const messageInsertion = await messageRepository.insert(
+      existingChannel._id,
+      { senderId: req.user._id, text: text, media: mediaUrlArray }
+    );
 
-    if (!messageInsertion) {
-      return res.status(400).json({ message: "Invalid arguments provided" });
-    }
-
-    await messageInsertion.save();
     res.status(201).json({ messageInsertion });
   } catch (err) {
     console.log("An error occurred while sending a message: ", err.message);
