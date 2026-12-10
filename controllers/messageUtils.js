@@ -125,6 +125,9 @@ export const fetchPaginatedMessages = async (req, res) => {
     const chatroomId = req.params.id;
     const channelName = req.params.name;
 
+    const pageNumber = Number(page);
+    const limitNumber = Number(limit);
+
     if (!chatroomId) {
       return res.status(400).json({ message: "Invalid chatroom id provided" });
     }
@@ -133,7 +136,15 @@ export const fetchPaginatedMessages = async (req, res) => {
       return res.status(400).json({ message: "Invalid channel name provided" });
     }
 
-    const existingChatroom = await Chatroom.findById(chatroomId);
+    if (!Number.isInteger(pageNumber) || pageNumber < 1) {
+      return res.status(400).json({ message: "Invalid page parameter provided" });
+    }
+
+    if (!Number.isInteger(limitNumber) || limitNumber < 1 || limitNumber > 100) {
+      return res.status(400).json({ message: "Invalid limit parameter provided" });
+    }
+
+    const existingChatroom = await chatroomRepository.findById(chatroomId);
 
     if (!existingChatroom) {
       return res
@@ -141,10 +152,10 @@ export const fetchPaginatedMessages = async (req, res) => {
         .json({ message: "No chatroom found with provided" });
     }
 
-    const existingChannel = await Channel.findOne({
-      name: { $regex: `^${channelName}$`, $options: "i" },
-      chatroomId: existingChatroom._id,
-    });
+    const existingChannel = await channelRepository.findByName(
+      existingChatroom._id,
+      channelName
+    );
 
     if (!existingChannel) {
       return res.status(404).json({
@@ -152,27 +163,19 @@ export const fetchPaginatedMessages = async (req, res) => {
       });
     }
 
-    const messages = await Message.find({
-      recipient: existingChannel._id,
-    })
-      .limit(limit * 1)
-      .skip((page - 1) * limit)
-      .sort({ createdAt: -1 });
+    const messages = await messageRepository.findPageByChannelId(
+      existingChannel._id,
+      { page: pageNumber, limit: limitNumber }
+    );
 
-    const messagesCount = await Message.countDocuments({
-      recipient: existingChannel._id,
-    });
-
-    if (!messages) {
-      return res
-        .status(404)
-        .json({ message: "No messages found within this channel" });
-    }
+    const messagesCount = await messageRepository.countByChannelId(
+      existingChannel._id
+    );
 
     res.status(200).json({
       messages,
-      totalPages: Math.ceil(messagesCount / limit),
-      currentPage: page,
+      totalPages: Math.ceil(messagesCount / limitNumber),
+      currentPage: pageNumber,
     });
   } catch (err) {
     console.log("An error occurred while fetching a message: ", err.message);
