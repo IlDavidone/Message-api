@@ -94,6 +94,12 @@ const adapters = {
             return channel._id;
         },
         countMessages: async (channelId) => require("../config/database/messages").countDocuments({ recipient: String(channelId) }),
+        setCreatedAt: async (messageId, date) => {
+            await require("../config/database/messages").collection.updateOne(
+                { _id: new mongoose.Types.ObjectId(String(messageId)) },
+                { $set: { createdAt: date } }
+            );
+        },
         unknownId: () => new mongoose.Types.ObjectId().toString(),
     },
     mysql: {
@@ -122,6 +128,9 @@ const adapters = {
             const [rows] = await getMysqlPool().execute("SELECT COUNT(*) AS n FROM messages WHERE channel_id = ?", [channelId]);
 
             return rows[0].n;
+        },
+        setCreatedAt: async (messageId, date) => {
+            await getMysqlPool().execute("UPDATE messages SET created_at = ? WHERE id = ?", [date, messageId]);
         },
         unknownId: () => 2000000000,
     },
@@ -251,5 +260,26 @@ for (const store of ["mongo", "mysql"]) {
         assert.strictEqual(await messageRepository.countByChannelId(emptyChannelId), 0);
         assert.strictEqual(await messageRepository.countByChannelId(adapter.unknownId()), 0);
         assert.deepStrictEqual(await messageRepository.findPageByChannelId(adapter.unknownId(), { page: 1, limit: 3 }), []);
+    });
+
+    test(`[${store}] findPageByChannelId ordina per data decrescente, e non per id, quando le date sono diverse`, { skip }, async () => {
+        const userRepository = setup(store);
+        const owner = await insertSampleUser(userRepository);
+        const channelId = await createChannel(adapter, owner);
+        const messageRepository = loadMessageRepository(store);
+        const oldest = await messageRepository.insert(channelId, { senderId: owner._id, text: "inserito per primo, il più nuovo" });
+        const middle = await messageRepository.insert(channelId, { senderId: owner._id, text: "inserito per secondo, in mezzo" });
+        const newest = await messageRepository.insert(channelId, { senderId: owner._id, text: "inserito per ultimo, il più vecchio" });
+        await adapter.setCreatedAt(oldest._id, new Date("2026-12-10T10:00:03Z"));
+        await adapter.setCreatedAt(middle._id, new Date("2026-12-10T10:00:02Z"));
+        await adapter.setCreatedAt(newest._id, new Date("2026-12-10T10:00:01Z"));
+
+        const page = await messageRepository.findPageByChannelId(channelId, { page: 1, limit: 3 });
+
+        assert.deepStrictEqual(texts(page), [
+            "inserito per primo, il più nuovo",
+            "inserito per secondo, in mezzo",
+            "inserito per ultimo, il più vecchio",
+        ]);
     });
 }

@@ -33,9 +33,30 @@ const mongoFindByChannelId = async (channelId) => {
   return messages.map(toMessage);
 };
 
+const mongoFindPageByChannelId = async (channelId, { page, limit }) => {
+  const messages = await Message.find({
+    recipient: String(channelId),
+    toChatroom: true,
+  })
+    .sort({ createdAt: -1, _id: -1 })
+    .skip((page - 1) * limit)
+    .limit(limit);
+
+  return messages.map(toMessage);
+};
+
+const mongoCountByChannelId = async (channelId) => {
+  return await Message.countDocuments({
+    recipient: String(channelId),
+    toChatroom: true,
+  });
+};
+
 const mongoRepository = {
   insert: mongoInsert,
   findByChannelId: mongoFindByChannelId,
+  findPageByChannelId: mongoFindPageByChannelId,
+  countByChannelId: mongoCountByChannelId,
   close: async () => {},
 };
 
@@ -134,9 +155,45 @@ const mysqlFindByChannelId = async (channelId) => {
   return rows.map((row) => mysqlToMessage(row, mediaByMessage.get(row.id) ?? []));
 };
 
+const mysqlCountByChannelId = async (channelId) => {
+  const mysqlChannelId = toMysqlId(channelId);
+
+  if (mysqlChannelId === null) {
+    return 0;
+  }
+
+  const [rows] = await getMysqlPool().execute(
+    "SELECT COUNT(*) AS total FROM messages WHERE channel_id = ?",
+    [mysqlChannelId]
+  );
+
+  return rows[0].total;
+};
+
+const mysqlFindPageByChannelId = async (channelId, {page, limit}) => {
+  const mysqlChannelId = toMysqlId(channelId);
+
+  if (mysqlChannelId === null) {
+    return [];
+  }
+
+  let offset = (page - 1) * limit;
+
+  const [rows] = await getMysqlPool().execute(
+    "SELECT id, user_id, channel_id, text, created_at FROM messages WHERE channel_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+    [mysqlChannelId, limit, offset]
+  );
+
+  const mediaByMessage = await mysqlReadMedia(rows.map((row) => row.id));
+
+  return rows.map((row) => mysqlToMessage(row, mediaByMessage.get(row.id) ?? []));
+};
+
 const mysqlRepository = {
   insert: mysqlInsert,
   findByChannelId: mysqlFindByChannelId,
+  findPageByChannelId: mysqlFindPageByChannelId,
+  countByChannelId: mysqlCountByChannelId,
   close: closeMysqlPool,
 };
 
