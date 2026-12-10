@@ -91,7 +91,7 @@ export const fetchAllMessages = async (req, res) => {
       return res.status(400).json({ message: "Invalid channel name provided" });
     }
 
-    const existingChatroom = await Chatroom.findById(chatroomId);
+    const existingChatroom = await chatroomRepository.findById(chatroomId);
 
     if (!existingChatroom) {
       return res
@@ -99,10 +99,10 @@ export const fetchAllMessages = async (req, res) => {
         .json({ message: "No chatroom found with provided" });
     }
 
-    const existingChannel = await Channel.findOne({
-      name: { $regex: `^${channelName}$`, $options: "i" },
-      chatroomId: existingChatroom._id,
-    });
+    const existingChannel = await channelRepository.findByName(
+      existingChatroom._id,
+      channelName
+    );
 
     if (!existingChannel) {
       return res
@@ -110,15 +110,7 @@ export const fetchAllMessages = async (req, res) => {
         .json({ message: "No existing channel found within this chatroom" });
     }
 
-    const messages = await Message.find({
-      recipient: existingChannel._id,
-    });
-
-    if (!messages) {
-      return res
-        .status(404)
-        .json({ message: "No messages found within this channel" });
-    }
+    const messages = await messageRepository.findByChannelId(existingChannel._id);
 
     res.status(200).json({ messages });
   } catch (err) {
