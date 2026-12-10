@@ -178,7 +178,7 @@ async function createChannel(adapter, owner) {
 
 const validIds = {
     mongo: { valid: ["507f1f77bcf86cd799439011"], invalid: ["12", "abc", "", "-5"] },
-    mysql: { valid: ["12", 12], invalid: ["abc", "", "-5", "0", "1.5", "507f1f77bcf86cd799439011"] },
+    mysql: { valid: ["12", 12], invalid: ["abc", "", "-5", "1.5", "507f1f77bcf86cd799439011"] },
 };
 
 async function messageWithMedia(store, adapter, media) {

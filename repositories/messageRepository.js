@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Message = require("../config/database/messages");
 const { getMysqlPool, closeMysqlPool } = require("./mysqlPool");
 const { toMysqlId } = require("./helpers");
@@ -52,7 +53,30 @@ const mongoCountByChannelId = async (channelId) => {
   });
 };
 
+const mongoFindById = async (messageId) => {
+  if (!mongoose.isValidObjectId(messageId)) {
+    return null;
+  }
+
+  const message = await Message.findById(messageId);
+
+  return message ? toMessage(message) : null;
+};
+
+const mongoRemove = async (messageId) => {
+  if (!mongoose.isValidObjectId(messageId)) {
+    return false;
+  }
+
+  const result = await Message.deleteOne({ _id: messageId });
+
+  return result.deletedCount === 1;
+};
+
 const mongoRepository = {
+  findById: mongoFindById,
+  remove: mongoRemove,
+  isValidId: (messageId) => mongoose.isValidObjectId(messageId),
   insert: mongoInsert,
   findByChannelId: mongoFindByChannelId,
   findPageByChannelId: mongoFindPageByChannelId,
@@ -189,12 +213,51 @@ const mysqlFindPageByChannelId = async (channelId, {page, limit}) => {
   return rows.map((row) => mysqlToMessage(row, mediaByMessage.get(row.id) ?? []));
 };
 
+const mysqlFindById = async (messageId) => {
+  const mysqlMessageId = toMysqlId(messageId);
+
+  if (mysqlMessageId === null) {
+    return null;
+  }
+
+  const [rows] = await getMysqlPool().execute(
+    "SELECT id, user_id, channel_id, text, created_at FROM messages WHERE id = ?",
+    [mysqlMessageId]
+  );
+
+  if (rows.length === 0) {
+    return null;
+  }
+
+  const mediaByMessage = await mysqlReadMedia([rows[0].id]);
+
+  return mysqlToMessage(rows[0], mediaByMessage.get(rows[0].id) ?? []);
+};
+
+const mysqlRemove = async(messageId) => {
+  const mysqlMessageId = toMysqlId(messageId);
+
+  if (mysqlMessageId === null) {
+    return false;
+  }
+
+  const [result] = await getMysqlPool().execute(
+    "DELETE FROM messages WHERE id = ?",
+    [mysqlMessageId]
+  );
+
+  return result.affectedRows === 1;
+}
+
 const mysqlRepository = {
+  findById: mysqlFindById,
+  isValidId: (messageId) => toMysqlId(messageId) !== null,
   insert: mysqlInsert,
   findByChannelId: mysqlFindByChannelId,
   findPageByChannelId: mysqlFindPageByChannelId,
   countByChannelId: mysqlCountByChannelId,
   close: closeMysqlPool,
+  remove: mysqlRemove,
 };
 
 module.exports = process.env.MESSAGE_STORE === "mysql" ? mysqlRepository : mongoRepository;
