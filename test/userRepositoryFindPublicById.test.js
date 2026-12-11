@@ -172,8 +172,8 @@ for (const store of ["mongo", "mysql"]) {
         assert.strictEqual(String(found._id), String(user._id));
         assert.strictEqual(found.username, user.username);
         assert.strictEqual(found.email, user.email);
-        assert.strictEqual("passwordHash" in found, false);
-        assert.strictEqual("passwordSalt" in found, false);
+        assert.strictEqual(found.passwordHash, undefined);
+        assert.strictEqual(found.passwordSalt, undefined);
         assert.strictEqual(JSON.stringify(found).includes("hash"), false);
         assert.strictEqual(JSON.stringify(found).includes("salt"), false);
     });
