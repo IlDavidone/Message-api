@@ -110,11 +110,11 @@ export const rejectInvitation = async (req, res) => {
   try {
     const invitationId = req.params.id;
 
-    if (!invitationId) {
+    if (!invitationId || !invitationRepository.isValidId(invitationId)) {
       return res.status(400).json({ message: "Provide a valid invitation id" });
     }
 
-    const existingInvitation = await Invitation.findById(invitationId);
+    const existingInvitation = await invitationRepository.findById(invitationId);
 
     if (!existingInvitation) {
       return res
@@ -122,7 +122,7 @@ export const rejectInvitation = async (req, res) => {
         .json({ message: "No invitation with provided id found" });
     }
 
-    if (existingInvitation.recipient != req.user._id) {
+    if (String(existingInvitation.recipient) !== String(req.user._id)) {
       return res
         .status(403)
         .json({ message: "you are not authorized to reject this invitations" });
@@ -132,9 +132,21 @@ export const rejectInvitation = async (req, res) => {
       return res.status(409).json({ message: "Invitation already accepted" });
     }
 
-    const updatedInvitation = await Invitation.findOneAndDelete({ _id: invitationId });
+    const deleted = await invitationRepository.rejectIfPending(invitationId);
 
-    res.status(200).json({ updatedInvitation });
+    if (deleted) {
+      return res.status(200).json({ updatedInvitation: existingInvitation });
+    }
+
+    const invitationAfter = await invitationRepository.findById(invitationId);
+
+    if (!invitationAfter) {
+      return res
+        .status(404)
+        .json({ message: "No invitation with provided id found" });
+    }
+
+    return res.status(409).json({ message: "Invitation already accepted" });
   } catch (err) {
     console.log(
       "An error occurred while accepting an invitation: ",
