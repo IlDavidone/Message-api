@@ -40,6 +40,16 @@ const mongoFindPending = async (chatroomId, recipientId) => {
   return invitation ? toInvitation(invitation) : null;
 };
 
+const mongoFindByRecipient = async (recipientId) => {
+  if (!mongoose.isValidObjectId(recipientId)) {
+    return [];
+  }
+
+  const invitations = await Invitation.find({ recipient: String(recipientId) }).sort({ _id: 1 });
+
+  return invitations.map(toInvitation);
+};
+
 const mongoInsert = async ({ chatroomId, creator, recipient }) => {
   const invitation = await Invitation.create({
     chatroomId: String(chatroomId),
@@ -93,6 +103,21 @@ const mysqlFindPending = async (chatroomId, recipientId) => {
   );
 
   return rows.length === 0 ? null : fromMysqlRow(rows[0]);
+};
+
+const mysqlFindByRecipient = async (recipientId) => {
+  const mysqlRecipientId = toMysqlId(recipientId);
+
+  if (mysqlRecipientId === null) {
+    return [];
+  }
+
+  const [rows] = await getMysqlPool().execute(
+    "SELECT id, sender_id, recipient_id, chatroom_id, accepted, expiration_date, original_max_age, created_at FROM invitations WHERE recipient_id = ? ORDER BY id",
+    [mysqlRecipientId]
+  );
+
+  return rows.map(fromMysqlRow);
 };
 
 const mysqlInsert = async ({ chatroomId, creator, recipient }) => {
@@ -183,6 +208,7 @@ const mongoRepository = {
   isValidId: (invitationId) => mongoose.isValidObjectId(invitationId),
   findById: mongoFindById,
   findPending: mongoFindPending,
+  findByRecipient: mongoFindByRecipient,
   insert: mongoInsert,
   accept: mongoAccept,
   rejectIfPending: mongoRejectIfPending,
@@ -264,6 +290,7 @@ const mysqlRepository = {
   isValidId: (invitationId) => toMysqlId(invitationId) !== null,
   findById: mysqlFindById,
   findPending: mysqlFindPending,
+  findByRecipient: mysqlFindByRecipient,
   insert: mysqlInsert,
   accept: mysqlAccept,
   rejectIfPending: mysqlRejectIfPending,
