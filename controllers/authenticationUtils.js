@@ -1,8 +1,7 @@
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);
 const { generateToken } = require("../config/authentication/jwt");
-const { findByEmail, existsByUsername, insertUser } = require("../repositories/userRepository");
-const User = require("../config/database/users");
+const { findByEmail, existsByUsername, insertUser, findPublicById } = require("../repositories/userRepository");
 const crypto = require("crypto");
 const generatePassword =
   require("../controllers/passwordUtils").generatePassword;
@@ -142,9 +141,7 @@ export const logout = (req, res) => {
 
 export const fetchUserInformations = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id).select(
-      "-passwordHash -passwordSalt"
-    );
+    const user = await findPublicById(req.user._id);
 
     if (!user) {
       return res
