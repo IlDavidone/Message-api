@@ -180,6 +180,7 @@ const mongoRejectIfPending = async (invitationId) => {
 }
 
 const mongoRepository = {
+  isValidId: (invitationId) => mongoose.isValidObjectId(invitationId),
   findById: mongoFindById,
   findPending: mongoFindPending,
   insert: mongoInsert,
@@ -260,6 +261,7 @@ const mysqlRejectIfPending = async (invitationId) => {
 }
 
 const mysqlRepository = {
+  isValidId: (invitationId) => toMysqlId(invitationId) !== null,
   findById: mysqlFindById,
   findPending: mysqlFindPending,
   insert: mysqlInsert,
