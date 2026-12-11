@@ -20,7 +20,7 @@ const absentIds = {
 };
 
 function loadRepository(store) {
-    process.env.USER_STORE = store;
+    process.env.DATA_STORE = store;
     const modulePath = require.resolve("../repositories/userRepository");
     delete require.cache[modulePath];
     return require(modulePath);

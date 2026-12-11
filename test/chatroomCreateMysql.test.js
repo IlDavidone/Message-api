@@ -9,9 +9,7 @@ if (fs.existsSync(envPath)) {
     process.loadEnvFile(envPath);
 }
 
-process.env.USER_STORE = "mysql";
-process.env.CHATROOM_STORE = "mysql";
-process.env.CHANNEL_STORE = "mysql";
+process.env.DATA_STORE = "mysql";
 
 const requiredVariables = ["DB_ACCESS_STRING", "DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME"];
 const missing = requiredVariables.filter((name) => !process.env[name]);

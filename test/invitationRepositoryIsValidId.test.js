@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert");
 
 function loadFresh(store) {
-    process.env.INVITATION_STORE = store;
+    process.env.DATA_STORE = store;
     const resolvedPath = require.resolve("../repositories/invitationRepository");
     delete require.cache[resolvedPath];
     return require(resolvedPath);

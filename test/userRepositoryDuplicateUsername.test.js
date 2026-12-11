@@ -7,7 +7,7 @@ const envPath = path.join(__dirname, "..", ".env");
 if (fs.existsSync(envPath)) {
     process.loadEnvFile(envPath);
 }
-process.env.USER_STORE = "mysql";
+process.env.DATA_STORE = "mysql";
 
 const mysqlVariables = ["DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME"];
 const missingVariables = mysqlVariables.filter((name) => !process.env[name]);

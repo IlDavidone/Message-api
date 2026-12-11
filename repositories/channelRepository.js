@@ -308,4 +308,6 @@ const mysqlRepository = {
   close: closeMysqlPool,
 };
 
-module.exports = process.env.CHANNEL_STORE === "mysql" ? mysqlRepository : mongoRepository;
+const { readDataStore } = require("./dataStore");
+
+module.exports = readDataStore() === "mysql" ? mysqlRepository : mongoRepository;

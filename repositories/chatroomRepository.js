@@ -566,4 +566,6 @@ const mysqlRepository = {
   close: closeMysqlPool,
 };
 
-module.exports = process.env.CHATROOM_STORE === "mysql" ? mysqlRepository : mongoRepository;
+const { readDataStore } = require("./dataStore");
+
+module.exports = readDataStore() === "mysql" ? mysqlRepository : mongoRepository;

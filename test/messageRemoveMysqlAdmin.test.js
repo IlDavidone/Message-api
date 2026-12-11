@@ -9,8 +9,7 @@ if (fs.existsSync(envPath)) {
     process.loadEnvFile(envPath);
 }
 
-process.env.USER_STORE = "mysql";
-process.env.CHATROOM_STORE = "mysql";
+process.env.DATA_STORE = "mysql";
 
 const requiredVariables = ["DB_ACCESS_STRING", "DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME"];
 const missing = requiredVariables.filter((name) => !process.env[name]);
@@ -91,13 +90,17 @@ async function insertMysqlChatroom(owner, member) {
     return result.insertId;
 }
 
-async function insertMongoMessage(chatroomId) {
-    const Channel = require("../config/database/channels");
-    const Message = require("../config/database/messages");
+async function insertMysqlMessage(chatroomId, author) {
+    const [channel] = await getMysqlPool().execute(
+        "INSERT INTO channels (chatroom_id, name, for_admin, created_at) VALUES (?, ?, FALSE, NOW())",
+        [chatroomId, uniqueName("ch")]
+    );
+    const [message] = await getMysqlPool().execute(
+        "INSERT INTO messages (user_id, channel_id, text, created_at) VALUES (?, ?, 'messaggio di prova', NOW())",
+        [author._id, channel.insertId]
+    );
 
-    const channel = await Channel.create({ chatroomId: String(chatroomId), name: uniqueName("ch"), forAdmin: false });
-
-    return await Message.create({ sender: "autore_di_prova", recipient: String(channel._id), text: "messaggio di prova" });
+    return { _id: message.insertId };
 }
 
 async function callRemoveMessage(message, user) {
@@ -113,7 +116,8 @@ test("[mysql] removeMessage permette all'admin di una chatroom MySQL di cancella
     const admin = await insertSampleUser();
     const member = await insertSampleUser();
     const chatroomId = await insertMysqlChatroom(admin, member);
-    const message = await insertMongoMessage(chatroomId);
+    const author = await insertSampleUser();
+    const message = await insertMysqlMessage(chatroomId, author);
 
     const res = await callRemoveMessage(message, admin);
 
@@ -124,7 +128,8 @@ test("[mysql] removeMessage risponde 403 a un partecipante che non è admin di u
     const admin = await insertSampleUser();
     const member = await insertSampleUser();
     const chatroomId = await insertMysqlChatroom(admin, member);
-    const message = await insertMongoMessage(chatroomId);
+    const author = await insertSampleUser();
+    const message = await insertMysqlMessage(chatroomId, author);
 
     const res = await callRemoveMessage(message, member);
 

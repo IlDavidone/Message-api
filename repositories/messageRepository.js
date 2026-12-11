@@ -260,4 +260,6 @@ const mysqlRepository = {
   remove: mysqlRemove,
 };
 
-module.exports = process.env.MESSAGE_STORE === "mysql" ? mysqlRepository : mongoRepository;
+const { readDataStore } = require("./dataStore");
+
+module.exports = readDataStore() === "mysql" ? mysqlRepository : mongoRepository;
