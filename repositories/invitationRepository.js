@@ -157,11 +157,34 @@ const mongoAccept = async (invitationId, user) => {
   return toInvitation(updatedInvitation);
 };
 
+const mongoRejectIfPending = async (invitationId) => {
+  let result = false; 
+
+  if (!mongoose.isValidObjectId(invitationId)) {
+      return false;
+  }
+
+  const invitation = await Invitation.findById(invitationId);
+
+  if(!invitation) {
+    return false;
+  }
+
+  if(invitation.accepted === false){
+    const deletedInvitation = await Invitation.deleteOne({"_id": invitationId, "accepted": false});
+
+    if(deletedInvitation.deletedCount === 1) result = true;
+  }
+
+  return result;
+}
+
 const mongoRepository = {
   findById: mongoFindById,
   findPending: mongoFindPending,
   insert: mongoInsert,
   accept: mongoAccept,
+  rejectIfPending: mongoRejectIfPending,
   close: async () => {},
 };
 
@@ -216,11 +239,32 @@ const mysqlAccept = async (invitationId, user) => {
   return await mysqlFindById(invitationId);
 };
 
+const mysqlRejectIfPending = async (invitationId) => {
+  const invitation = await mysqlFindById(invitationId);
+
+  if (!invitation) {
+    return false;
+  }
+
+  let affectedRows;
+
+  if (invitation.accepted === false) {
+    affectedRows = await getMysqlPool().execute(
+    "DELETE FROM invitations WHERE id = ? AND accepted = FALSE", 
+    [invitationId]);
+  } else return false;
+
+  let result = affectedRows[0].affectedRows === 1 ? true : false;
+  
+  return result;
+}
+
 const mysqlRepository = {
   findById: mysqlFindById,
   findPending: mysqlFindPending,
   insert: mysqlInsert,
   accept: mysqlAccept,
+  rejectIfPending: mysqlRejectIfPending,
   close: closeMysqlPool,
 };
 
