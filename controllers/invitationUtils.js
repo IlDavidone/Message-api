@@ -9,13 +9,7 @@ const userRepository = require("../repositories/userRepository");
 
 export const fetchInvitations = async (req, res) => {
   try {
-    const invitations = await Invitation.find({ recipient: req.user._id });
-
-    if (!invitations) {
-      return res
-        .status(404)
-        .json({ message: "No invitations found for provided user" });
-    }
+    const invitations = await invitationRepository.findByRecipient(req.user._id);
 
     if (invitations.length < 1) {
       return res
