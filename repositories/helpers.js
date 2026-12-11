@@ -4,7 +4,13 @@ const toMysqlId = (id) => {
   }
 
   if (typeof id === "string" && /^\d+$/.test(id)) {
-    return Number(id);
+    let numId = Number(id);
+    
+    if(numId > 0) {
+      return numId;
+    } else {
+      return null;
+    }
   }
 
   return null;
