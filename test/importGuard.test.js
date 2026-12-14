@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert");
 
-const { assertImportTarget } = require("../scripts/importazione/guard");
+const { assertImportTarget } = require("../scripts/import/guard");
 
 const emptyCounts = () => ({
     users: 0,
