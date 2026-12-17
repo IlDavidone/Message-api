@@ -1,9 +1,5 @@
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);
-const mongoose = require("mongoose");
-const Message = require("../config/database/messages");
-const Chatroom = require("../config/database/chatrooms");
-const Channel = require("../config/database/channels");
 const chatroomRepository = require("../repositories/chatroomRepository");
 const channelRepository = require("../repositories/channelRepository");
 const messageRepository = require("../repositories/messageRepository");

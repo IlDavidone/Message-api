@@ -1,8 +1,5 @@
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);
-const User = require("../config/database/users");
-const Chatroom = require("../config/database/chatrooms");
-const Invitation = require("../config/database/invitations");
 const invitationRepository = require("../repositories/invitationRepository");
 const chatroomRepository = require("../repositories/chatroomRepository");
 const userRepository = require("../repositories/userRepository");
