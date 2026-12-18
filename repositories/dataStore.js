@@ -13,4 +13,8 @@ const readDataStore = () => {
   return store;
 };
 
-module.exports = { readDataStore };
+// Dice se serve collegarsi a Mongo: vero con "mongo" (o DATA_STORE non impostato), falso con "mysql".
+// Un valore non valido lancia lo stesso errore di readDataStore.
+const usesMongo = () => readDataStore() === "mongo";
+
+module.exports = { readDataStore, usesMongo };
