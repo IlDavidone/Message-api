@@ -10,14 +10,17 @@ const io = socketio(server, {
 });
 const session = require("express-session");
 const mongoose = require("mongoose");
-const connection = require("./config/database/users");
+const { usesMongo } = require("./repositories/dataStore");
 const crypto = require("crypto");
 const cookieParser = require("cookie-parser");
 const cors = require("cors");
 const { sanitizeRequestData } = require("./middleware/sanitizeInput");
 require("dotenv").config();
 
-mongoose.connect(process.env.DB_ACCESS_STRING);
+// Mongo si collega solo se serve (DATA_STORE=mongo o non impostato); con mysql non si apre nessuna connessione.
+if (usesMongo()) {
+  mongoose.connect(process.env.DB_ACCESS_STRING);
+}
 
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
