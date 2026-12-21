@@ -3,8 +3,6 @@
 // Ogni funzione scrive una tabella con una INSERT per riga, nell'ordine dell'elenco.
 // Le chiavi esterne si riempiono con gli id di MySQL, presi dalle corrispondenze (Map) { _id di Mongo -> id di MySQL }.
 
-const { connect } = require("mongoose");
-
 // Prende l'id di MySQL dalla corrispondenza; se non c'è, lancia un errore (meglio fermarsi che scrivere NULL).
 const mapId = (ids, mongoId, what) => {
   if (!ids.has(mongoId)) throw new Error("id mancante nella corrispondenza (" + what + "): " + mongoId);
