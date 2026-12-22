@@ -87,8 +87,6 @@ describe("login di un utente importato da Mongo (MySQL)", { skip }, () => {
         assert.strictEqual(found.username, USERNAME);
     });
 
-    // --- Da scrivere da te: le due verifiche sulla password (vedi il messaggio in chat) ---
-
     it("accetta la password giusta", () => {
         assert.strictEqual(validPassword(PASSWORD, found.passwordHash, found.passwordSalt), true);
     });
